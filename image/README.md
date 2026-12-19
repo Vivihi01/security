@@ -1,70 +1,75 @@
-# RiftOS / Raye Linux Security image recipe
+# Raye Shade add-on image recipe
 
-RiftOS is the cybersecurity edition of Raye Linux. The image is built from
-the official Raye Linux image produced by
-[`Raye-Linux/iso`](https://github.com/Raye-Linux/iso) plus the packages and
-overlay in this repository. It does not fork Raye, rebuild its kernel,
-replace its boot chain or vendor base ISO scripts.
+Raye Shade is the **Cybersecurity Edition of Raye Linux**, built as
+independent add-on packages on top of the official **Raye Linux 3.0** base.
+Raye Linux remains the only underlying OS. The base is not forked,
+rebuilt or duplicated for Raye Shade.
 
-## Steps
+## Incremental package builds
 
-1. **Build the overlay packages** (tests run from each `debian/rules`):
+`image/build-packages.sh` builds only the packages named on its command
+line, runs each package's own tests through `dpkg-buildpackage`, caches
+the resulting `.deb` by deterministic source-tree fingerprint (an
+unchanged package is reused without running `dpkg-buildpackage` again),
+and writes only the selected `.deb` files plus `SHA256SUMS`:
 
-   ```sh
-   image/build-packages.sh [OUT_DIR]
-   ```
+```sh
+image/build-packages.sh raye-security-branding
+image/build-packages.sh raye-security-audit
+image/build-packages.sh raye-security-defaults
+image/build-packages.sh raye-security
+image/build-packages.sh all
+```
 
-   This builds `raye-security`, `raye-security-audit`,
-   `raye-security-defaults` and `raye-security-branding` on the Ubuntu 26.04
-   (`resolute`) toolchain and writes `OUT_DIR/debs/*.deb`, `SHA256SUMS` and
-   `OUT_DIR/overlay/{packages.list,preseed/}`.
+Options: `--out DIR` (default `image/out` or `$OUT_DIR`), `--cache DIR`
+(default `OUT_DIR/cache`), `--force`, `--list`, `--help`.
 
-2. **Apply the overlay with the upstream Raye ISO build** using the generic
-   overlay hook described in [`overlay-hook.md`](overlay-hook.md):
+A change to one add-on never rebuilds the base OS, an ISO or the other
+add-ons. The script produces `OUT_DIR/debs/*.deb`, `OUT_DIR/SHA256SUMS` and
+`OUT_DIR/overlay/{packages.list,preseed/,README.overlay.md}` for the
+maintainers' publish/image workflow.
 
-   - `overlay/preseed/raye-security.preseed` is loaded with
-     `debconf-set-selections` before package installation;
-   - local `overlay/debs/*.deb` are installed first without adding any apt
-     source;
-   - `overlay/packages.list` (`raye-security`,
-     `raye-security-defaults`, `raye-security-branding`) is added to the
-     base package list and manifest allowlist.
+## Update architecture (no ISO reinstall for routine updates)
 
-3. **Publish** the resulting edition image through the maintainers'
-   existing signing and release process after the tests in `docs/PLAN.md`
-   §11 pass. The archive key/mirror path and release destination are still
-   open maintainer decisions.
+- **Official Raye Linux base updates** (3.0.1, 3.0.2 and later stable
+  releases, plus Ubuntu security updates) arrive through the normal
+  official Raye archive and Ubuntu sources using Raye Update. Raye Shade
+  packages have no version pin on `raye-release`/`raye-base` and never
+  modify `raye-release` identity files.
+- **Raye Shade add-on updates** use the same official Raye archive and
+  Raye Update mechanism, subject to maintainer approval: each package is
+  versioned independently and, once its changed `.deb` is published into
+  the official archive (`Origin: Raye`, same suites/channels and signing
+  key), Raye Update treats it as a normal system update. Only the affected
+  package changes. The audit against `raye-update 3.0.0~alpha4` confirmed
+  that packages from the Raye archive are system updates (not Store apps)
+  and install at restart.
+- **Full ISO builds are only for new installation images**, using the
+  overlay package list and preseed through an upstream `Raye-Linux/iso`
+  hook. See `overlay-hook.md` and `docs/UPSTREAM.md`.
 
-## Current blocker
+## What the add-on set adds
 
-`Raye-Linux/iso` does not yet expose a generic overlay hook. Per
-`docs/PLAN.md` §8 the change belongs upstream in `Raye-Linux/iso` first; this
-repository deliberately does not patch around it by copying or forking the
-ISO build script. Local package builds and tests are unblocked and run with
-`image/build-packages.sh`.
-
-## What the image adds
-
-- **Tools** (`raye-security`): the exact default Ubuntu-archive tool set
-  from `docs/PLAN.md` §2 plus `raye-security-audit`. No Snap, no PPA, no
-  third-party apt repository, no optional tools, no `clamd`/on-access
-  scanner.
+- **Tools** (`raye-security`): the exact default Ubuntu 26.04 archive tool
+  set plus `raye-security-audit` and an unversioned `raye-release`
+  dependency. No Snap, PPA, third-party apt source, optional tools,
+  `clamd`/on-access scanner or system setting changes.
+- **Audit helper** (`raye-security-audit`): read-only local report, JSON or
+  text, atomic mode-0600 output, secret redaction, optional on-demand
+  scanners.
 - **Defaults** (`raye-security-defaults`): reversible sysctl hardening,
-  opportunistic DNS-over-TLS with an empty `FallbackDNS=`, conservative
-  local auditd watch rules, and the Ubuntu rkhunter/chkrootkit/AIDE
-  automatic schedules disabled through owner-filtered diversions. The
-  preseed also answers Wireshark's packet-capture question and rkhunter/AIDE
-  debconf questions non-interactively.
-- **RiftOS identity** (`raye-security-branding`): the supplied
-  no-background logo as Plymouth boot screen showing **RiftOS**,
-  **Cybersecurity Edition** directly underneath and the tagline **The
-  cybersecurity edition of Raye Linux**; RiftOS cyan/blue palette kept
-  unchanged across artwork and script; GRUB, SDDM, icons, wallpapers and
-  edition wording with `ID=raye` and `raye-*` conventions preserved.
+  opportunistic DoT with empty `FallbackDNS=`, conservative local auditd
+  rules with `raye-shade-*` keys, automatic rkhunter/chkrootkit cron
+  diversions and chkrootkit/AIDE timer masks. No firewall, Wi-Fi, boot
+  logic, Secure Boot/MOK, LUKS/TPM, Snapper or Raye Update changes.
+- **Branding** (`raye-security-branding`): Raye Shade identity metadata,
+  Plymouth boot screen and initramfs hook adapted from `raye-theme 1.0.30`,
+  GRUB theme/drop-in, SDDM theme/config, icons and wallpapers with unique
+  `raye-shade-*` paths. It does not touch any `raye-release` file.
 
-## Not changed
+## Current upstream blockers
 
-Kernel, boot chain logic, installer, desktop stack, firewall state and
-zones, LUKS/TPM, Secure Boot/MOK, Snapper, Raye Update, Snap-free policy,
-Wi-Fi privacy, user files and existing privacy choices. See
-`docs/PLAN.md` §4–§6 and §10.
+New-image overlay support and incremental add-on publishing in
+`Raye-Linux/iso`, official archive publication by the maintainers, and
+the archive signing key/mirror/release-destination decisions are still
+required; they are listed with exact proposals in `docs/UPSTREAM.md`.

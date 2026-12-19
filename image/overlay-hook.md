@@ -1,71 +1,80 @@
 # Overlay hook contract for `Raye-Linux/iso`
 
-The RiftOS / Raye Linux Security image is the official Raye image plus this
-repository's packages and `config/` overlay. This repository does not fork
-`Raye-Linux/iso` and does not copy its build scripts. Consuming the overlay
-cleanly needs one small, generic extension point upstream in
-`Raye-Linux/iso`; until that hook is merged, the full image build is blocked
-(see `image/README.md`).
+Raye Shade is the Cybersecurity Edition of Raye Linux, delivered as
+independent add-on packages on top of the official Raye Linux 3.0 base.
+This repository does not fork `Raye-Linux/iso` and does not copy its build
+scripts. `docs/UPSTREAM.md` has the full upstream requirement list; this
+file describes the overlay leaf used when building a **new installation
+image** (routine package updates do not use it).
 
-## Proposed generic hook
+## Overlay directory
 
-An overlay directory is passed to the official ISO build, for example with
-`RAYE_ISO_OVERLAY=/path/to/overlay` (the exact flag or environment variable
-name is the ISO maintainers' choice). The directory has this layout:
+`image/build-packages.sh` writes this layout under `OUT_DIR/overlay/`
+(alongside `OUT_DIR/debs/` and `OUT_DIR/SHA256SUMS`):
 
 ```
 overlay/
-  packages.list              # package names from config/packages/raye-security.list
-  preseed/*.preseed          # debconf answers from config/preseed/
-  debs/*.deb                 # locally built raye-security* packages
-  README.overlay.md          # this contract, for the build log
+  packages.list              # config/packages/raye-security.list
+  preseed/*.preseed          # config/preseed/raye-security.preseed
+  README.overlay.md          # this contract
 ```
 
-The generic hook in `Raye-Linux/iso` would, inside its existing build flow:
+## Proposed generic hook in `Raye-Linux/iso`
 
-1. validate that `overlay/packages.list` has one package name per line
-   (comments starting with `#` and blank lines ignored);
-2. run `debconf-set-selections` on every `overlay/preseed/*.preseed` file
-   before any package installation, with `DEBIAN_FRONTEND=noninteractive`;
-3. make the local `overlay/debs/*.deb` files available to the package
-   installer without adding an apt source, PPA or third-party repository
-   (for example one `apt-get install` transaction with the local `.deb`
-   paths first, then the package names from `overlay/packages.list`);
-4. append the package names from `overlay/packages.list` to the base package
-   list/manifest so the manifest allowlist records them;
-5. keep the base kernel, boot chain, installer, desktop, Raye Update,
-   snapshots, recovery, signing and release process unchanged.
+Passed as `RAYE_OVERLAY=/path/to/overlay` (name is the ISO maintainers'
+choice). Inside the existing build flow, for a new image only:
 
-The hook must not download prebuilt binaries, run vendor scripts, install
-Snap, edit base files in place or copy base ISO scripts into the overlay
-repository.
+1. Validate `overlay/packages.list` (one package name per line, `#`
+   comments and blank lines ignored).
+2. Run `debconf-set-selections` on every `overlay/preseed/*.preseed` file
+   inside the image before `install_system()` runs `apt-get install`, with
+   `DEBIAN_FRONTEND=noninteractive`.
+3. Add the package names from `overlay/packages.list` to the existing
+   `apt-get install` transaction (from the official signed Raye archive
+   after publication, or from local `overlay/debs/*.deb` through a
+   temporary local apt repository that is removed before `clean_image`).
+   Never add a persistent PPA, Snap or third-party apt source.
+4. The installed packages are automatically recorded in
+   `casper/filesystem.manifest` by `dpkg-query`.
+5. Keep the base kernel, boot-chain logic, installer, desktop, Raye
+   Update, snapshots, recovery, signing and release process unchanged.
 
-## What the RiftOS overlay relies on
+The hook must not download prebuilt binaries, run vendor install scripts,
+edit base files in place or copy base ISO scripts into this repository.
+
+## Incremental add-on updates are separate
+
+Routine Raye Shade package updates do not rebuild an ISO. They are published
+to the official Raye archive (`Origin: Raye`) with the maintainers' signing
+key and mirrors, and Raye Update treats them as normal system updates. A
+merge/add mode in `Raye-Linux/iso/tools/publish-repo` is required to add a
+single changed add-on `.deb` to the existing suite without replacing the
+base package set; see `docs/UPSTREAM.md`.
+
+## What Raye Shade packages rely on
 
 - All archive tools in `raye-security` exist in Ubuntu 26.04 (`resolute`);
   no package version is pinned.
-- `raye-security-branding` depends on packages already present on the Raye
-  desktop (`fonts-inter`, `grub-common`, `plymouth`, `plymouth-label`,
-  `qml6-module-qtquick`, `sddm`, `python3`). Its boot theme is installed at
-  Plymouth alternative priority 300 above Raye's 200; its GRUB theme lives
-  in `/usr/share/grub/themes/riftos` and `/boot/grub/themes/riftos` and never
-  touches `/boot/grub/themes/raye`; its identity refresh diverts only the
-  real files under `/usr/lib/raye/` and leaves `raye-release`'s symlinks
-  untouched.
-- `raye-security-defaults` has no dependencies beyond `${misc:Depends}` and
-  tolerates auditd, systemd-resolved, systemd or the scanner packages being
-  absent or stopped.
-- The preseed answers debconf so no image build or offline update prompts.
-- No overlay package modifies the kernel, Secure Boot/MOK, LUKS/TPM,
-  Snapper, firewall state, Wi-Fi privacy or Raye Update configuration.
+- `raye-security-branding`, `raye-security-defaults` and
+  `raye-security-audit` use unversioned base dependencies where the Raye
+  base is required (`raye-release`), and do not touch `raye-release`
+  identity files (`os-release`, `lsb-release`, `issue`, `issue.net`,
+  `motd/10-help-text`).
+- `raye-security-branding` matches `raye-theme 1.0.30`: unique
+  `raye-shade` Plymouth/GRUB/SDDM paths, `70-raye-shade-theme.cfg` loaded
+  after Raye's GRUB drop-ins, `zz-raye-shade-branding.conf` loaded after
+  `sddm-theme-raye.conf`, and no override of `GRUB_DISTRIBUTOR`.
+- `raye-security-defaults` tolerates auditd, systemd-resolved, systemd or
+  scanner packages being absent or stopped.
+- Preseed answers debconf so image builds and offline updates never prompt.
 
 ## Status
 
-- `raye-security`, `raye-security-audit`, `raye-security-defaults` and
-  `raye-security-branding` build and test with `dpkg-buildpackage` on the
-  Ubuntu 26.04 toolchain (see `image/README.md` and package `tests/`).
-- The generic overlay hook above is **not yet in `Raye-Linux/iso`**; image
-  publication is blocked until it lands or maintainers approve an
-  equivalent hook.
-- The official Raye archive signing key/mirror path and the image release
-  destination remain maintainer decisions (see `docs/PLAN.md` §13).
+- Add-on packages build and test with `dpkg-buildpackage` on Ubuntu 26.04;
+  compatibility with the actual Raye Linux 3.0 archive is verified in the
+  package tests and validation scripts.
+- The generic overlay hook and incremental `publish-repo` merge mode are
+  **not yet in `Raye-Linux/iso`**; new Raye Shade installation images and
+  official add-on publication wait for maintainer approval/implementation.
+- Signing key, R2 mirror and release destination are maintainer-controlled;
+  this repository publishes nothing.

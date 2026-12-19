@@ -1,4 +1,6 @@
-# RiftOS / Raye Linux Security image debconf preseed.
+# Raye Shade (Cybersecurity Edition of Raye Linux) image debconf preseed.
+# Raye Shade is the Cybersecurity Edition of Raye Linux, built as add-ons
+# on the official Raye Linux 3.0 base.
 # Feed to debconf-set-selections before apt installs the overlay packages,
 # so image builds and offline updates never wait for input.
 #
