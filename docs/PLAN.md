@@ -1,12 +1,18 @@
 # Raye Linux Security — Plan
 
-Status: **proposal for review**. This change only edits `docs/PLAN.md`; it adds no
-packages, code, configuration, or artwork.
+Status: **approved and implemented** in this repository (`packages/`,
+`config/`, `image/`, `branding/`) except where noted: the security image build
+awaits a small generic overlay hook upstream in `Raye-Linux/iso`, and
+publication awaits the official Raye archive key/mirror and release
+destination decisions (section 13).
 
 ## 1. Direction
 
-Raye Linux Security is a layer on top of Raye Linux, not a new distribution. It
-starts from the Raye image built by
+Raye Linux Security is a layer on top of Raye Linux, not a new distribution.
+Its visible edition identity is **RiftOS**, "Cybersecurity Edition" — "The
+cybersecurity edition of Raye Linux" — while the technical identity stays
+Raye's (`ID=raye`, `raye-*` package names, update paths and `raye:*` boot
+protocol). It starts from the Raye image built by
 [`Raye-Linux/iso`](https://github.com/Raye-Linux/iso), keeps the Raye desktop,
 kernel, boot chain, installer, Snap-free package policy, and Raye Update, and
 adds a curated security tool set, privacy defaults, hardening, and Security
@@ -60,12 +66,14 @@ Raye packages only what is specific to this edition:
 | `raye-security` | Metapackage. Depends on the default security tool set and `raye-security-audit`. Does not change system settings and does not depend on `raye-security-defaults`. |
 | `raye-security-defaults` | System-wide defaults that go beyond Raye, with documented removal instructions. Installed by the Security image; optional on a normal Raye install. |
 | `raye-security-audit` | Small Python 3 (standard library) command that reads existing Raye and system state and produces a local, read-only security report. No daemon, no auto-fix, no telemetry. |
+| `raye-security-branding` | RiftOS edition identity and branding: Plymouth boot screen, GRUB and SDDM themes, icons, wallpapers and visible edition wording from the supplied no-background logo and RiftOS palette. Keeps `ID=raye`, `raye-*` conventions and the `raye:*` boot protocol; removable, restoring Raye's originals. |
 
 Each source package gets its own `debian/changelog`, tests, and build. The
-Security image installs `raye-security` and `raye-security-defaults`; a normal
-Raye user can install `raye-security` alone and choose the defaults separately.
-The exact source-package layout is confirmed when implementation starts; the
-rule is one topic per package and per pull request.
+Security image installs `raye-security`, `raye-security-defaults` and
+`raye-security-branding`; a normal Raye user can install `raye-security` alone
+and choose the defaults and branding separately. The source-package layout is
+one package per directory under `packages/`; the rule is one topic per package
+and per pull request.
 
 ### Default tool set (`raye-security`)
 
@@ -103,6 +111,10 @@ Packaging notes:
   rotation limits.
 - GUI tools in the set use Qt/GTK from the archive; they do not add kernel
   modules, initramfs hooks, MOK keys, or boot parameters.
+- Branding is the only package that changes boot-chain presentation
+  (Plymouth/initramfs theme, GRUB theme, SDDM theme); see sections 7 and 10.
+  It never changes boot logic, kernel command line, Secure Boot/MOK, TPM or
+  LUKS configuration.
 
 ### Optional tools and Store/Flatpak fallback
 
@@ -310,8 +322,13 @@ the requirement in tests rather than pretending it changed it.
 
 ### Deliberately not changed
 
-- No custom kernel, DKMS modules, initramfs hooks, Secure Boot keys, kernel
-  command-line options, GRUB changes, or TPM/LUKS configuration.
+- No custom kernel, DKMS modules, initramfs logic hooks, Secure Boot keys,
+  kernel command-line options, GRUB logic changes, or TPM/LUKS configuration.
+  The only initramfs and GRUB additions are the RiftOS branding presentation
+  files of `raye-security-branding` (section 7): its own Plymouth theme,
+  hook/scripts and alternative, and its own GRUB theme/drop-in copy. Boot
+  logic, kernel selection, Secure Boot/MOK, TPM/LUKS and `raye:*` protocol
+  stay Raye's.
 - No global `umask` change, no PAM/password-policy change, no automatic SSH
   server or SSH hardening drop-in (no SSH server is installed), no forced screen
   lock or login policy.
@@ -328,55 +345,122 @@ the requirement in tests rather than pretending it changed it.
   cannot guarantee erasure. Encryption and good key handling are the honest
   protection.
 
-## 7. Branding
+## 7. Branding: RiftOS, the cybersecurity edition of Raye Linux
 
-The official Raye theme is the branding source. Its eye mark, light and night
-variants, palette, typography, and boot/installer assets live in
-[`Raye-Linux/theme`](https://github.com/Raye-Linux/theme), including
-`assets/logo/raye-logo.png`, `assets/logo/raye-logo-night.png`, and the master
-artwork at `art/logo/raye-logo-source.png`.
+The cybersecurity edition is presented as **RiftOS**, "Cybersecurity Edition",
+with the tagline "The cybersecurity edition of Raye Linux". This approved
+identity replaces the earlier Raye-only branding stance: RiftOS is visible
+everywhere, while the technical identity stays Raye's so Raye tooling,
+packages, updates and boot protocol keep working. Branding is delivered as
+`raye-security-branding` in this repository; Raye's standard edition keeps
+its own `raye-release` and theme untouched.
 
-Raye Linux Security keeps the Raye identity:
-
-- No new logo replaces the Raye eye, and no third-party security-distribution
-  mark, mascot, or wallpaper is used.
-- The Security edition is identified by wording such as "Raye Linux Security"
-  and a secondary label next to the existing mark, using the theme's palette,
-  font, and light/night rules. It is not a separate brand.
-- Any new wallpaper, installer slide, boot splash, or icon must be derived
-  from the official theme sources, carry GPL-3.0-or-later attribution, preserve
-  contrast/accessibility, and be reviewed by the theme maintainers. Such artwork
-  belongs in `Raye-Linux/theme` or as a clearly marked overlay in `config/`, not
-  as copied or hand-redrawn files.
-- No branding assets are added in this plan pull request. The first Security
-  image should reuse the installed Raye theme as-is; optional Security lockups
-  follow as a separate design change after approval.
+- **Logo and palette.** The supplied no-background master logo
+  (`branding/rayelinixde.png`) is used everywhere. `branding/generate.py`
+  generates the lockup, Plymouth/GRUB/SDDM assets, hicolor icons, pixmap and
+  wallpapers from it. The RiftOS cyan/blue palette is preserved unchanged
+  across generated artwork and the boot script (`#f0f6ff` primary text,
+  `#a8b8d2` secondary, cyan `#22d3ee`/`#67d3ff` accents, dark blue
+  `#050b16`). Text is rendered with Inter (SIL OFL 1.1; no font file is
+  redistributed); no artwork, mascot, wallpaper or code is copied from
+  another distribution.
+- **Boot screen (Plymouth).** The official Raye Plymouth script is adapted
+  under GPL-3.0-or-later into the `riftos` theme: the RiftOS lockup sits in
+  the middle of every screen showing "RiftOS", "Cybersecurity Edition"
+  directly underneath and the tagline; the ring keeps Raye's animation
+  parameters with the RiftOS cyan/blue palette; every `raye:*` protocol key,
+  TPM/offline-update/recovery flow and the sign-in handoff are preserved.
+  The `riftos-plymouth` initramfs hook and boot scripts use the same layout
+  with RiftOS names and are installed at Plymouth alternative priority 300
+  (above Raye's 200).
+- **GRUB menu.** The RiftOS theme lives in `/usr/share/grub/themes/riftos`
+  and is copied to `/boot/grub/themes/riftos`;
+  `/etc/default/grub.d/50-riftos-theme.cfg` sets
+  `GRUB_DISTRIBUTOR="RiftOS"` (so the menu class is `riftos`, matching
+  `icons/riftos.png`), `GRUB_THEME=/boot/grub/themes/riftos/theme.txt` and
+  `GRUB_GFXMODE=auto`. No custom `.pf2` font is shipped; Inter is named with
+  the built-in GNU Unifont fallback. Raye's `/boot/grub/themes/raye`, GRUB
+  logic and kernel command line are untouched.
+- **Sign-in screen (SDDM).** An original RiftOS QtQuick (Qt 6, `QtQuick`
+  only) theme in `/usr/share/sddm/themes/riftos` with wallpaper, lockup,
+  account/password fields, session label, sign-in, restart and shut-down
+  controls. `/etc/sddm.conf.d/zz-riftos-branding.conf` selects it after
+  `sddm-raye.conf`.
+- **Edition wording (`os-release` and friends).** `raye-release` owns the
+  real identity files under `/usr/lib/raye/` and the symlinks exposing them
+  (`/usr/lib/os-release`, `/etc/lsb-release`, `/etc/issue`,
+  `/etc/issue.net`, `/etc/update-motd.d/10-help-text`).
+  `raye-security-branding` never touches those symlinks; it diverts only
+  the five real files to `<file>.raye` with owner
+  `raye-security-branding` and writes generated RiftOS files in their place:
+  - `NAME="RiftOS"`,
+    `PRETTY_NAME="RiftOS <version> (Cybersecurity Edition)"`,
+    `VERSION="<version> (Cybersecurity Edition)"`,
+    `VARIANT="Cybersecurity Edition"`, `VARIANT_ID=security`,
+    `LOGO=riftos-logo`;
+  - technical identity preserved: `ID=raye`, `ID_LIKE="ubuntu debian"`,
+    `VERSION_ID`, `VERSION_CODENAME`, `UBUNTU_CODENAME`, the Raye URLs and
+    any extra base keys;
+  - `lsb-release` reports `DISTRIB_ID=RiftOS` and
+    `DISTRIB_DESCRIPTION="RiftOS <release> (Cybersecurity Edition)"`;
+    `issue`/`issue.net` show `RiftOS <version> (Cybersecurity Edition)`
+    keeping `\n \l`; the motd keeps the base handbook URL and prints
+    `* RiftOS - Help / Aide : <handbook URL>`;
+  - `/usr/lib/raye-security/riftos-release.py` regenerates these files from
+    the `.raye` originals on configure, on the `/usr/lib/raye` file trigger
+    and after apt runs (`99raye-security-branding`), writing atomically and
+    skipping identical content. When no base exists (plain Ubuntu or test
+    roots) it uses the deterministic Raye 3.0/resolute built-in baseline and
+    never creates `.raye`. `--root` supports alternate roots.
+- **Removal.** Removing `raye-security-branding` removes the RiftOS boot,
+  sign-in, icon, wallpaper and `/boot/grub/themes/riftos` files, drops the
+  Plymouth alternative and restores every `.raye` original; `raye-release`
+  symlinks, Raye theme files and other packages' diversions are untouched.
+- **Ownership and attribution.** Branding lives in
+  `packages/raye-security-branding` (generator and master logo in
+  `branding/`); adapted Raye files carry GPL-3.0-or-later attribution in
+  `debian/copyright`. Further RiftOS artwork or wording changes follow a
+  focused PR with tests and visual review, keeping the RiftOS palette.
 
 ## 8. Security image build
 
 The Security image is built from the Raye image produced by
 [`Raye-Linux/iso`](https://github.com/Raye-Linux/iso), plus this repository's
-`packages/` and `config/`. It does not fork the base build or vendor Raye base
-scripts. The recipe in this repository will:
+`packages/` and `config/` overlay. It does not fork the base build, copy base
+scripts or vendor Raye artifacts. The recipe in `image/` and the contract in
+`image/overlay-hook.md` work as follows:
 
-1. build the `packages/raye-security*` Debian packages and run their tests;
-2. pass the package list and `config/` overlay to the base image build, adding
-   `raye-security` and `raye-security-defaults` on top of the existing Raye
-   package set;
-3. reuse the base kernel, boot chain, installer, desktop, theme, Raye Update,
-   and recovery assets unchanged;
-4. publish an edition image using the maintainers' existing release/signing
-   process, after the tests in section 11 pass.
+1. `image/build-packages.sh` builds `raye-security`,
+   `raye-security-audit`, `raye-security-defaults` and
+   `raye-security-branding` from `packages/` with `dpkg-buildpackage`; their
+   tests run from each `debian/rules` and fail the build on error. Outputs are
+   local `.deb` files with `SHA256SUMS`.
+2. The generic overlay hook upstream in `Raye-Linux/iso` consumes an overlay
+   directory containing `packages.list`
+   (`config/packages/raye-security.list`: `raye-security`,
+   `raye-security-defaults`, `raye-security-branding`), `preseed/*.preseed`
+   (`config/preseed/raye-security.preseed`, loaded with
+   `debconf-set-selections` before apt so image builds and offline updates
+   never prompt) and the locally built `debs/*.deb` (installed without adding
+   any apt source). The hook appends the package names to the base package
+   list/manifest allowlist.
+3. The base kernel, boot-chain logic, installer, desktop, theme, Raye Update,
+   snapshots, recovery and signing assets are reused unchanged; RiftOS
+   presentation comes from `raye-security-branding` as described in
+   section 7.
+4. The edition image is published through the maintainers' existing
+   release/signing process after the tests in section 11 pass.
 
-If `Raye-Linux/iso` needs a small generic extension point to consume a config
-overlay cleanly, that change is proposed and tested in `Raye-Linux/iso` first,
-not patched around by copying its build script here. The Security repo owns only
-its packages, config additions, tests, and image recipe.
+A generic overlay hook does not exist in `Raye-Linux/iso` yet; that small
+upstream change is proposed and tested there first, not patched around by
+copying its build script here. The Security repo owns only its packages,
+`config/`, `image/` recipe/docs, tests and `branding/` generator inputs.
 
-`config/` is reserved for image-only additions: security package list, live
-image hooks if any, installer slides or branding overlays approved by the theme
-maintainers, and non-package defaults needed before first boot. Anything that
-should update on an installed system belongs in a Debian package instead.
+`config/` is reserved for image-only additions: security package list,
+debconf preseed, and branding overlay notes approved by the maintainers.
+Anything that should update on an installed system belongs in a Debian
+package under `packages/` (including the RiftOS themes, icons, wallpapers and
+`os-release` wording, which update through Raye Update).
 
 ## 9. Compatibility
 
@@ -385,7 +469,9 @@ should update on an installed system belongs in a Debian package instead.
   require newer libraries than Raye's base.
 - **Boot and storage:** UEFI with Secure Boot on/off, legacy BIOS, LUKS2 with
   TPM2, unencrypted installs, Btrfs with Snapper, and the filesystems Raye
-  supports. Nothing in the security set touches the boot chain.
+  supports. No Security package changes boot logic, kernel command line,
+  Secure Boot/MOK, TPM or LUKS configuration; RiftOS branding changes only
+  the presentation themes and wording described in section 7.
 - **Kernel:** no out-of-tree modules and no kernel switch. Tools that need
   special hardware (for example Wi-Fi monitor mode) must fail with a clear
   message, not install a driver or affect the Raye kernel.
@@ -416,42 +502,74 @@ should update on an installed system belongs in a Debian package instead.
 
 ## 10. Updates and boot safety
 
-- **No boot-path edits.** Security packages do not write to `/boot`, GRUB,
-  `/etc/default/grub`, `/etc/crypttab`, `/etc/fstab`, initramfs hooks, MOK
-  lists, TPM bindings, kernel packages, or Snapper configuration.
+- **No boot-logic edits; branding-only boot presentation.** Apart from the
+  approved `raye-security-branding` package, Security packages do not write
+  to `/boot`, GRUB, `/etc/default/grub`, `/etc/crypttab`, `/etc/fstab`,
+  initramfs hooks, MOK lists, TPM bindings, kernel packages or Snapper
+  configuration. `raye-security-branding` may change presentation only: its
+  own Plymouth theme installed at alternative priority 300 with its own
+  `riftos-plymouth` initramfs hook (and `riftos-retain-splash` drop-in), its
+  own GRUB drop-in `/etc/default/grub.d/50-riftos-theme.cfg` and
+  `/boot/grub/themes/riftos` copy, its own SDDM theme/config, and the five
+  diverted real identity files under `/usr/lib/raye/`. It preserves every
+  `raye:*` boot protocol key and the boot/update/TPM/recovery flows, never
+  touches `/boot/grub/themes/raye`, Raye's theme files, the GRUB kernel
+  command line, kernel/Secure Boot/MOK/TPM/LUKS/Snapper configuration or
+  `raye-release`'s symlinks, and restores/removes all of it on package
+  removal. `raye-security-defaults` makes no boot-path edits.
 - **No early-boot dependency.** No Security unit is wanted before
   `network-online`, `graphical.target`, or Raye's update/encryption services.
   `auditd` and `freshclam` are the only added services with possible boot
   activity; both must tolerate offline boot, failed network updates, and
-  restarts, and neither may be required by the boot transaction. Test
-  `systemd-analyze verify` and a VM boot with `systemd` failed-unit checks.
+  restarts, and neither may be required by the boot transaction. The RiftOS
+  Plymouth hook runs inside initramfs-tools' existing plymouth hook order for
+  presentation only (no new prerequisite service, mount, key or kernel
+  parameter). Test `systemd-analyze verify` and a VM boot with `systemd`
+  failed-unit checks.
 - **Package scripts are boring and idempotent.** Use drop-in files we own;
-  never overwrite user-edited conffiles or Raye base files. Preseed debconf
-  questions so image builds and offline updates never wait for input. Do not
-  fail installation just because an optional daemon is stopped or absent.
+  never overwrite user-edited conffiles or Raye base files. Diversions are
+  owner-filtered and inline in shell maintainer scripts so removal works
+  after package files are gone; the branding helper regenerates files
+  atomically, skips identical content, and its apt hook/trigger never fails
+  an apt transaction. Preseed debconf questions so image builds and offline
+  updates never wait for input. Do not fail installation because an optional
+  daemon is stopped or absent.
 - **User choices survive updates.** A firewall the user turned off stays off;
-  existing Wi-Fi settings, per-app permissions, recovery key, TPM bindings, and
-  Snapper points are untouched. New defaults apply only to their own files or
-  to fresh Security installs through agreed installer/Settings changes.
+  existing Wi-Fi settings, per-app permissions, recovery key, TPM bindings,
+  and Snapper points are untouched. New defaults apply only to their own
+  files or to fresh Security installs through agreed installer/Settings
+  changes. Owner-filtered diversions move Ubuntu's automatic rkhunter and
+  chkrootkit cron files into disabled backups (with a dot in the name, so
+  run-parts ignores them) so vendor upgrades keep landing in the backup, and
+  package-owned `/etc/systemd/system/<timer> -> /dev/null` symlinks mask the
+  chkrootkit and AIDE timers; upgrades do not silently re-enable the jobs and
+  no systemd unit is diverted.
 - **Raye Update stays in charge.** Security tools must not create their own
   system package updater, apt timer, or reboot request. `unattended-upgrades`
   and Raye Update keep installing package updates, including Ubuntu security
-  updates for the tools. The security packages must not appear in
-  `OFFLINE_PACKAGES` and must not require a restart when only the tools or
-  defaults change. `raye-security-audit` only reads update state.
-- **Rollback is real.** Removing `raye-security-defaults` removes its drop-ins
-  and restores Raye's prior sysctl/DNS/audit behaviour after service reload;
-  removing the tool packages leaves user files and Raye settings alone.
-  Existing Snapper pre/post restore points continue to protect package updates.
-- **Raye archive prerequisite.** Raye's own repository currently documents that
-  its archive signing key and mirror addresses are not yet wired. This plan
-  does not create keys or choose addresses; `raye-security*` packages can be
-  built and tested locally, but publishing them for user updates requires the
-  maintainers' official Raye archive path (or another explicitly approved
-  signed path). Security does not add a third-party apt source as a workaround.
+  updates for the tools and `raye-security*` packages. The security packages
+  must not appear in `OFFLINE_PACKAGES` and must not require a restart when
+  only the tools, defaults or branding change. `raye-security-audit` only
+  reads update state.
+- **Rollback is real.** Removing `raye-security-defaults` removes its drop-in
+  symlinks/owned files, restores the diverted vendor files and re-enables the
+  restored Ubuntu timers, and reloads sysctl, resolved, audit rules and
+  systemd (Raye's prior sysctl/DNS/audit behaviour after reload/next boot).
+  Removing `raye-security-branding` restores Raye's identity files, Plymouth
+  alternative, GRUB copy and sign-in theme. Removing the tool packages leaves
+  user files and Raye settings alone. Existing Snapper pre/post restore
+  points continue to protect package updates.
+- **Raye archive prerequisite.** Raye's own repository currently documents
+  that its archive signing key and mirror addresses are not yet wired. This
+  plan does not create keys or choose addresses; `raye-security*` packages
+  can be built and tested locally, but publishing them for user updates
+  requires the maintainers' official Raye archive path (or another explicitly
+  approved signed path). Security does not add a third-party apt source as a
+  workaround.
 - **No secrets in packages or logs.** No keys, tokens, personal addresses, or
-  test secrets are committed. `raye-security-audit` redacts secrets and writes
-  reports locally only.
+  test secrets are committed. `raye-security-audit` redacts secrets from
+  captured scanner output and writes reports locally only (optional
+  `--output` file atomically, mode 0600).
 
 ## 11. Tests and release gates
 
@@ -468,6 +586,12 @@ failing test blocks the image and the PR.
 - Test package contents: no setuid helper added by Raye packages, correct
   ownership/modes, no secrets, no unexpected services, no Snap or third-party
   apt source.
+- `raye-security-branding` tests also cover the diversion lifecycle and base
+  version drift, deterministic identity rendering, atomic/idempotent writes,
+  all six Plymouth languages with no visible Raye wording outside protocol
+  keys/attribution, adapted Plymouth layout tests against the official
+  interpreter, GRUB/SDDM theme constraints and generation from the supplied
+  logo with the RiftOS palette.
 - In a clean Raye chroot/VM, install, upgrade from the previous version, remove,
   and purge. Confirm no existing package is removed, no debconf prompt hangs,
   no conffile is overwritten, and user firewall/settings survive.
@@ -526,9 +650,11 @@ Run the Security image and package installation on real VMs covering:
 4. **Defaults package:** add `raye-security-defaults` in small, separately
    testable changes (sysctl, DNS, audit rules, disabled auto-scans); verify
    reversibility and networking/boot safety before enabling in the image.
-5. **Security image:** add `config/` overlay and build recipe on top of
-   `Raye-Linux/iso`; run full image/VM matrix; add Security wording using the
-   official Raye theme only after design review.
+5. **Security image and RiftOS branding:** add `config/` overlay and
+   `image/` recipe on top of `Raye-Linux/iso` (pending the generic upstream
+   overlay hook); run the full image/VM matrix; add the RiftOS identity via
+   `raye-security-branding` with the supplied no-background logo and the
+   RiftOS cyan/blue palette, keeping technical identity `ID=raye`.
 6. **Optional and UI work:** Store listings for optional tools, Settings
    integration for status/scanner page, installer privacy defaults, handbook
    documentation, translations, and handbook/README updates. Each is a
@@ -536,21 +662,50 @@ Run the Security image and package installation on real VMs covering:
 
 Priority order when trade-offs conflict: boot/update safety and compatibility
 first; a small, reliable default tool set second; reversible privacy/hardening
-defaults third; GUI/optional tools and branding last.
+defaults third; GUI/optional tools, Store/UI integrations and further branding
+refinements last.
 
-## 13. Open decisions for maintainers
+## 13. Decisions and open items
 
-- Confirm the package split and whether `raye-security` should pull
-  `raye-security-defaults` via `Recommends` (current proposal keeps defaults
-  explicit so tools can be installed alone).
-- Confirm the official Raye archive key/mirror timing for updating
-  `raye-security*` packages; publishing is blocked until a signed path exists.
-- Approve or adjust the proposed defaults: opportunistic DoT with no fallback
-  resolver, `perf_event_paranoid=3`, conservative audit rules, and per-user
-  privacy defaults for fresh installs.
-- Confirm the Security image name, versioning/release naming, signing owner,
-  and whether it ships on the same Raye release train.
-- Confirm branding ownership and which screens (installer, wallpaper, boot,
-  About) should carry a Security label, using `Raye-Linux/theme` as the source.
+### Approved and confirmed
+
+- **Package split:** `raye-security` is a metapackage depending on exactly
+  the default tool set and `raye-security-audit`; it does not depend on
+  `raye-security-defaults` and changes no system settings. The Security image
+  installs `raye-security`, `raye-security-defaults` and
+  `raye-security-branding`; defaults and branding remain separately
+  removable.
+- **RiftOS identity and branding:** the cybersecurity edition is RiftOS,
+  "Cybersecurity Edition", with the tagline "The cybersecurity edition of
+  Raye Linux", using the supplied no-background logo everywhere and the
+  RiftOS cyan/blue palette unchanged (Plymouth boot screen, GRUB, SDDM,
+  icons, wallpapers, edition wording). Technical identity stays Raye's:
+  `ID=raye`, `raye-*` package names, update paths and `raye:*` boot protocol.
+  `raye-security-branding` is removable, keeps `raye-release`'s symlinks
+  untouched and restores Raye's files and theme.
+- **Defaults direction:** sysctl profile with `perf_event_paranoid=3` and the
+  listed low-impact values, opportunistic DoT with empty `FallbackDNS=`,
+  conservative local auditd watch rules (no syscall rules, no `-e 2`, no
+  remote plugin), automatic rkhunter/chkrootkit/AIDE schedules disabled,
+  Wireshark non-superuser capture off and no AIDE baseline via preseed.
+- **Overlay build:** Raye base image plus this repository's packages and
+  `config/` overlay through a small generic overlay hook upstream in
+  `Raye-Linux/iso` (not yet implemented); no forked or vendored ISO build
+  script. Recipe and hook contract live in `image/`.
+
+### Still open for maintainers
+
+- Confirm the official Raye archive signing key/mirror timing for updating
+  `raye-security*` packages; publishing is blocked until an approved signed
+  path exists.
+- Implement and merge the generic overlay hook in `Raye-Linux/iso`; the full
+  Security image build is blocked until it lands or maintainers approve an
+  equivalent hook.
+- Confirm the image release destination, name, versioning/release naming,
+  signing owner, and whether RiftOS ships on the same Raye release train.
 - Confirm the optional/Store tool shortlist after image size and maintenance
   costs are measured.
+- Follow-up in `Raye-Linux/installer` and `Raye-Linux/settings`: fresh
+  Security installs default Location off, activity history off, clipboard
+  history retention off, and diagnostics off (existing accounts/settings are
+  never rewritten by packages).

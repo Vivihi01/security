@@ -1,0 +1,13 @@
+# RiftOS / Raye Linux Security image debconf preseed.
+# Feed to debconf-set-selections before apt installs the overlay packages,
+# so image builds and offline updates never wait for input.
+#
+# No non-superuser packet capture and no automatic wireshark group setup.
+wireshark-common wireshark-common/install-setuid boolean false
+# rkhunter: no daily/weekly cron scans and no automatic property-db refresh
+# on apt runs (raye-security-defaults also diverts the cron files).
+rkhunter rkhunter/cron_daily_run boolean false
+rkhunter rkhunter/cron_db_update boolean false
+rkhunter rkhunter/apt_autogen boolean false
+# aide-common: do not create a baseline database during installation.
+aide-common aide/aideinit boolean false
