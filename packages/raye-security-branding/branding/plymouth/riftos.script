@@ -1,0 +1,998 @@
+# RiftOS boot screen (RiftOS / Raye Linux Security).
+#
+# The RiftOS lockup in the middle of the screen and, under it, the progress
+# ring. No text while the computer starts. Words only when there is
+# something to say: the disk password, shutting down, restarting, updates.
+#
+# riftos.script.in is the template: the initramfs hook (riftos-plymouth)
+# puts the words of strings-en or strings-fr in place of the keys between
+# at signs and writes riftos.script. Change the words there, not in
+# riftos.script.
+#
+# The block layout, the progress ring, the password field, the update words
+# and the raye:* boot protocol are adapted from Raye Linux's GPL-3.0-or-later
+# boot theme so the rest of Raye's boot chain keeps working unchanged.
+#
+# Everything a function keeps has to live in global.*: a plain variable
+# set in a function is local to it, and a sprite goes away with it.
+
+# ---- words ----
+T_PASSWORD = "Enter the password for this disk";
+T_HINT = "Forgot it? Type your recovery key instead, dashes included.";
+T_WRONG = "That password didn't work. Try again.";
+T_WRONG_A = "That password didn't work (";
+T_WRONG_B = " tries). Try again.";
+T_COUNT_A = "Characters typed: ";
+T_COUNT_B = "";
+T_SHOW = "Press F2 to show the password";
+T_HIDE = "Press F2 to hide the password";
+T_CAPS = "Caps Lock is on";
+T_KEYBOARD = "";
+T_TPM = "This PC's security settings changed";
+T_TPM_1 = "Type the disk password or the recovery key to start RiftOS.";
+T_TPM_2 = "It works again on its own after the next update.";
+T_SHUTDOWN = "Shutting down";
+T_REBOOT = "Restarting";
+T_UPDATES_A = "Working on updates  ";
+T_UPDATES_B = "%";
+T_NOTE = "Don't turn off your PC";
+T_SLOW_NOTE = "Preparing the new version of the system. This can take a few minutes.";
+T_FINISHING = "Finishing updates";
+T_PREPARE = "Preparing updates";
+T_GO_BACK = "Going back to an earlier state";
+T_GO_BACK_FAILED = "Couldn't go back to that restore point. Starting as usual.";
+T_FIRMWARE = "Installing firmware";
+T_FIRMWARE_NOTE = "Don't turn off your PC. This can take a few minutes.";
+T_FIRMWARE_OF = "of";
+T_UPGRADE_A = "Upgrading RiftOS  ";
+T_UPGRADE_B = "%";
+T_REMOVE_USB = "You can take out the USB stick now";
+T_FSCK_A = "Scanning and repairing drive (";
+T_FSCK_B = ")";
+
+T_KERNEL_TITLE = "RiftOS: one last step, the RiftOS kernel";
+T_KERNEL_LABEL = "Your code:";
+T_KERNEL_INTRO = "After the restart, a blue screen shows for 10 seconds:";
+T_KERNEL_STEP1 = "1. Press any key.";
+T_KERNEL_STEP2 = "2. Choose \"Enroll MOK\", then \"Continue\", then \"Yes\".";
+T_KERNEL_STEP3 = "3. Type the code above and press Enter.";
+T_KERNEL_STEP4 = "4. Choose \"Reboot\".";
+T_KERNEL_MISSED = "If you miss it, nothing breaks: RiftOS starts as usual.";
+T_KERNEL_RESTART = "Press any key to restart now.";
+T_KERNEL_WAIT_A = "Without a key, RiftOS goes on in ";
+T_KERNEL_WAIT_B = " minutes and asks again at the next start.";
+T_KERNEL_INSTALLED = "RiftOS: switching to the RiftOS kernel.";
+T_KERNEL_RESTARTING = "Restarting...";
+
+# ---- look (theme tokens) ----
+FONT_TITLE = "Inter Semi-Bold 20px";
+FONT_LARGE = "Inter 18px";
+FONT_BODY = "Inter 14px";
+# text #f0f6ff, secondary #a8b8d2, error #ff6b8a (RiftOS cyan/blue palette)
+fun text(str, font, kind) {
+    if (kind == "secondary") return Image.Text(str, 0.659, 0.722, 0.824, 1, font);
+    if (kind == "error") return Image.Text(str, 1.0, 0.420, 0.541, 1, font);
+    return Image.Text(str, 0.941, 0.965, 1.0, 1, font);
+}
+
+# 60 refreshes a second, the rate of most screens. A plymouth without
+# SetRefreshRate stays at 50: every time below is counted in FPS.
+if (Plymouth.SetRefreshRate) {
+    Plymouth.SetRefreshRate(60);
+    FPS = 60;
+} else {
+    FPS = 50;
+}
+# moves of the lockup and the field take 250 ms
+MOVE = Math.Int(FPS / 4 + 0.5);
+
+# the night of the RiftOS background (#050b16), under the picture in case it does not load
+Window.SetBackgroundTopColor(0.020, 0.043, 0.086);
+Window.SetBackgroundBottomColor(0.020, 0.043, 0.086);
+
+# The screens are read again every frame: the firmware screen hands
+# over to the graphics driver after the theme has started, often at
+# another size, and a second screen can come and go. A new set of
+# screens means a new layout.
+#
+# plymouth puts every screen in the middle of one canvas as big as the
+# biggest of them, and draws each sprite on all of them. So a picture in
+# the middle of the canvas is in the middle of every screen, and the
+# layout is sized for the smallest one so that it fits there too.
+# Window.GetX() and GetY() without a screen number give the offset of
+# the smallest screen on some plymouth versions instead of 0, which put
+# everything at the bottom right of a laptop with a bigger monitor
+# plugged in: read the screens one by one.
+MAX_SCREENS = 8;
+
+fun screen_key() {
+    key = "";
+    for (i = 0; i < MAX_SCREENS; i++) {
+        sw = Window.GetWidth(i);
+        if (sw) key = key + Window.GetX(i) + "," + Window.GetY(i) + "," + sw + "x" + Window.GetHeight(i) + ";";
+    }
+    return key + Window.GetWidth() + "x" + Window.GetHeight();
+}
+
+fun read_screens() {
+    global.screen_key_now = screen_key();
+    n = 0;
+    for (i = 0; i < MAX_SCREENS; i++) {
+        sw = Window.GetWidth(i);
+        sh = Window.GetHeight(i);
+        if (sw && sh) {
+            sx = Window.GetX(i);
+            sy = Window.GetY(i);
+            if (n == 0) {
+                left = sx; top = sy; right = sx + sw; bottom = sy + sh;
+                small_w = sw; small_h = sh;
+            } else {
+                left = Math.Min(left, sx);
+                top = Math.Min(top, sy);
+                right = Math.Max(right, sx + sw);
+                bottom = Math.Max(bottom, sy + sh);
+                small_w = Math.Min(small_w, sw);
+                small_h = Math.Min(small_h, sh);
+            }
+            n++;
+        }
+    }
+    if (n == 0) {
+        # no numbered screens: one canvas, starting at 0
+        left = 0; top = 0;
+        right = Window.GetWidth(); bottom = Window.GetHeight();
+        small_w = right; small_h = bottom;
+    }
+    global.canvas_x = left;
+    global.canvas_y = top;
+    global.canvas_w = right - left;
+    global.canvas_h = bottom - top;
+    global.cx = (left + right) / 2;
+    global.cy = (top + bottom) / 2;
+    global.w = small_w;
+    global.h = small_h;
+}
+bg.image = Image("background.png");
+
+
+# Eye, ring and words are one block, and the block sits in the middle of
+# each screen: its height changes with what is shown, so it glides to its
+# new place. block_top is the top of the almond.
+GAP_RING_SHARE = 0.075;
+GAP_LINE = 28;
+GAP_NOTE = 11;
+global.block_top = 0;
+global.top_from = 0;
+global.top_to = 0;
+global.top_t = MOVE;
+
+# ---- the RiftOS lockup ----
+# The supplied no-background logo, edition name and tagline are one picture
+# (assets/plymouth/lockup.png, 1100 x 760). It sits in the middle of every
+# screen, above the background and below the ring and words.
+BLOCK_SHARE = 0.36;
+BLOCK_W = 1100;
+BLOCK_H = 760;
+global.lockup = NULL;
+global.lockup_w = 0;
+global.lockup_h = 0;
+
+fun anim_build(u) {
+    global.u = u;
+    global.lockup_w = Math.Max(1, Math.Int(BLOCK_W * u + 0.5));
+    global.lockup_h = Math.Max(1, Math.Int(BLOCK_H * u + 0.5));
+    global.lockup = Sprite(Image("lockup.png").Scale(global.lockup_w, global.lockup_h));
+}
+
+# draws the lockup for refresh number t, with its middle at (cx, eye_y).
+fun anim_draw(t) {
+    if (!global.lockup) return;
+    global.lockup.SetPosition(Math.Int(cx - global.lockup_w / 2),
+                              Math.Int(global.eye_y - global.lockup_h / 2), 2);
+}
+
+# ---- the progress ring ----
+# One arc on a faint track that grows, shrinks and turns all the time,
+# like the ring Windows shows: RING_FRAMES pictures of one loop, drawn
+# by art/plymouth.py, one per refresh. They come in a few sizes; layout()
+# takes the one closest to 4.6 % of the short side of the smallest
+# screen, so it is never scaled and stays sharp.
+RING_SIZES[0] = 36;
+RING_SIZES[1] = 48;
+RING_SIZES[2] = 64;
+RING_SIZES[3] = 96;
+RING_FRAMES = 120;
+RING_COLS = 12;
+# the lockup is a still picture, so the ring is the loading indicator
+RING_ON = 1;
+# the first layout happens before the first refresh
+global.t = 0;
+global.ring_size = 0;
+global.u = 0;
+global.ring_on = RING_ON;
+# set when the screen is handed over to the sign-in screen: plymouthd
+# leaves its last picture up, and a ring stopped mid-turn looks frozen
+global.handoff = 0;
+
+fun pick_ring(want) {
+    best = RING_SIZES[0];
+    for (i = 1; i < 4; i++) {
+        # closest by ratio, not by pixels
+        if (Math.Abs(RING_SIZES[i] / want - 1) < Math.Abs(best / want - 1))
+            best = RING_SIZES[i];
+    }
+    return best;
+}
+
+# the frames sit on a grid in one picture: cut them apart once
+fun load_ring(size) {
+    if (size == global.ring_size) return;
+    global.ring_size = size;
+    sheet = Image("ring-" + size + ".png");
+    side = sheet.GetWidth() / RING_COLS;
+    for (i = 0; i < RING_FRAMES; i++) {
+        row = Math.Int(i / RING_COLS);
+        global.ring_frame[i] = sheet.Crop((i - row * RING_COLS) * side, row * side, side, side);
+    }
+    global.ring_side = side;
+    global.ring_track = Sprite(Image("ring-" + size + "-track.png"));
+    global.ring = Sprite(global.ring_frame[0]);
+    global.ring_shown = RING_ON;
+    global.ring_track.SetOpacity(RING_ON);
+    global.ring.SetOpacity(RING_ON);
+}
+
+fun place_ring() {
+    x = Math.Int(cx - global.ring_side / 2);
+    y = Math.Int(global.RING_Y - global.ring_side / 2);
+    global.ring_track.SetPosition(x, y, 4);
+    global.ring.SetPosition(x, y, 5);
+}
+
+fun draw_ring(t) {
+    on = global.ring_on && !global.handoff && !global.kernel.count;
+    if (global.ring_shown != on) {
+        global.ring_shown = on;
+        global.ring_track.SetOpacity(on);
+        global.ring.SetOpacity(on);
+    }
+    # hidden: leave the picture alone, nothing to redraw
+    if (!on) return;
+    global.ring.SetImage(global.ring_frame[t - Math.Int(t / RING_FRAMES) * RING_FRAMES]);
+}
+
+fun place_eye() {
+    anim_draw(global.t);
+}
+
+# Text is drawn on its line box: the baseline is at 78 % of it, and g, p,
+# y and friends go down to 95 %. What counts is where the ink ends.
+DESCENDERS = "gjpqyQ(),;";
+fun ink_bottom(str, img) {
+    s = String(str);
+    for (i = 0; i < s.Length(); i++) {
+        c = s.CharAt(i);
+        for (j = 0; j < DESCENDERS.Length(); j++)
+            if (c == DESCENDERS.CharAt(j)) return img.GetHeight() * 0.95;
+    }
+    return img.GetHeight() * 0.78;
+}
+
+# what is under the almond: the ring, then the status words
+fun block_height() {
+    bottom = 2 * global.eye_half;
+    with_ring = global.ring_on && !global.handoff && !global.kernel.count;
+    if (with_ring) bottom = bottom + global.gap_ring + 2 * global.ring_ink;
+    if (global.status.line_image) {
+        y = bottom + GAP_LINE;
+        if (!with_ring) y = bottom + global.gap_ring;
+        global.status.line_dy = y;
+        bottom = y + ink_bottom(global.status_line, global.status.line_image);
+        y = y + global.status.line_image.GetHeight() + GAP_NOTE;
+    } else {
+        y = bottom + GAP_LINE;
+        if (!with_ring) y = bottom + global.gap_ring;
+    }
+    if (global.status.note_image) {
+        global.status.note_dy = y;
+        bottom = y + ink_bottom(global.status_note, global.status.note_image);
+    }
+    if (global.kernel.count) {
+        global.kernel.dy = bottom + global.gap_ring;
+        bottom = global.kernel.dy + global.kernel.height;
+    }
+    return bottom;
+}
+
+fun block_target() {
+    height = block_height();
+    if (global.asking) return global.ask_top;
+    # after a password, the lockup stays up while the disk checks it
+    if (global.home_at) return global.top_to;
+    return Math.Int(cy - height / 2 + 0.5);
+}
+
+fun place_block() {
+    top = global.block_top;
+    global.eye_y = top + global.eye_half;
+    place_eye();
+    global.RING_Y = top + 2 * global.eye_half + global.gap_ring + global.ring_ink;
+    place_ring();
+    if (global.status.line)
+        global.status.line.SetPosition(Math.Int(cx - global.status.line_image.GetWidth() / 2),
+            Math.Int(top + global.status.line_dy), 5);
+    if (global.status.note)
+        global.status.note.SetPosition(Math.Int(cx - global.status.note_image.GetWidth() / 2),
+            Math.Int(top + global.status.note_dy), 5);
+    for (i = 0; global.kernel.count && i < global.kernel.count; i++) {
+        row = global.kernel.rows[i];
+        row.sprite.SetPosition(Math.Int(cx - row.image.GetWidth() / 2),
+            Math.Int(top + global.kernel.dy + row.y), 5);
+    }
+}
+
+# glide there, from wherever the block is now
+fun move_block() {
+    to = block_target();
+    if (to == global.top_to && global.top_t >= MOVE) return;
+    global.top_from = global.block_top;
+    global.top_to = to;
+    global.top_t = 0;
+}
+
+fun snap_block() {
+    global.top_to = block_target();
+    global.top_from = global.top_to;
+    global.block_top = global.top_to;
+    global.top_t = MOVE;
+    place_block();
+}
+
+fun layout() {
+    read_screens();
+    global.short = Math.Min(global.w, global.h);
+    # no screen yet: the next frame tries again
+    if (global.short < 1) return;
+
+    # the picture covers the whole canvas, so every screen
+    if (bg.image) {
+        global.bg.sprite = Sprite(bg.image.Scale(global.canvas_w, global.canvas_h));
+        global.bg.sprite.SetPosition(global.canvas_x, global.canvas_y, -10);
+    }
+
+    # the logo block: its height is BLOCK_SHARE of the short side
+    u = global.short * BLOCK_SHARE / BLOCK_H;
+    global.eye_half = BLOCK_H * u / 2;
+    anim_build(u);
+
+    # the ring under the lockup, about 50 px across on a 1080p screen. Its
+    # faint track is half a pixel wider than ring_size.
+    load_ring(pick_ring(global.short * 0.046));
+    global.RING_R = global.ring_size / 2;
+    global.ring_ink = global.RING_R + 0.5;
+    global.gap_ring = Math.Int(global.short * GAP_RING_SHARE + 0.5);
+
+    snap_block();
+}
+layout();
+
+# ---- status line under the ring (shutdown, updates, messages) ----
+# kept while the password field is up, drawn again when it goes
+fun set_status(line, note) {
+    global.kernel = NULL;
+    global.status_line = line;
+    global.status_note = note;
+    draw_status();
+}
+fun draw_status() {
+    global.status.line = NULL;
+    global.status.note = NULL;
+    global.status.line_image = NULL;
+    global.status.note_image = NULL;
+    line = global.status_line;
+    note = global.status_note;
+    if (!global.asking) {
+        if (line != "") {
+            global.status.line_image = text(line, FONT_LARGE, "text");
+            global.status.line = Sprite(global.status.line_image);
+        }
+        if (note != "") {
+            global.status.note_image = text(note, FONT_BODY, "secondary");
+            global.status.note = Sprite(global.status.note_image);
+        }
+    }
+    move_block();
+    place_block();
+}
+
+# what the screen says for the current mode, with a progress number
+global.mode = Plymouth.GetMode();
+# Raye Update changes the words by message, so plymouthd itself stays in
+# updates mode to the end. When the splash is shown again (on the way to
+# the restart after an install) the theme loads anew in that mode, with
+# no number: it said "Working on updates 0%" until the PC went down.
+# Loaded in updates mode, the words wait for Raye Update; at the start of
+# an install the initramfs hook sends them the moment the disk is open.
+if (global.mode == "updates") global.mode = "waiting-updates";
+else if (global.mode == "system-upgrade") global.mode = "waiting-upgrade";
+global.progress = 0;
+global.status_line = "";
+global.status_note = "";
+global.finishing = 0;
+# raye:slow-step: the number holds for minutes (a start-up image, a
+# driver built, the boot menu written), the note says why until
+# raye:slow-step-done or the next mode
+global.slow = 0;
+# set by raye:mode:boot, reboot or shutdown: the install is over
+global.updates_over = 0;
+# "2:3" while the second of three devices is written, "" for one
+global.fw_step = "";
+fun firmware_line() {
+    if (global.fw_step == "") return T_FIRMWARE;
+    s = String(global.fw_step);
+    i = 0;
+    while (i < s.Length() && s.CharAt(i) != ":") i++;
+    return T_FIRMWARE + "  " + s.SubString(0, i) + " " + T_FIRMWARE_OF + " " + s.SubString(i + 1, s.Length());
+}
+fun mode_status() {
+    # the daemon hands the number over as text ("37"): draw it as it comes
+    n = global.progress;
+    note = T_NOTE;
+    if (global.slow) note = T_SLOW_NOTE;
+    if (global.mode == "shutdown") set_status(T_SHUTDOWN, "");
+    else if (global.mode == "reboot") set_status(T_REBOOT, "");
+    else if (global.mode == "prepare") set_status(T_PREPARE, T_NOTE);
+    else if (global.mode == "updates") set_status(T_UPDATES_A + n + T_UPDATES_B, note);
+    else if (global.mode == "system-upgrade") set_status(T_UPGRADE_A + n + T_UPGRADE_B, note);
+    # no number: fwupd tells nothing while it writes
+    else if (global.mode == "firmware-upgrade") set_status(firmware_line(), T_FIRMWARE_NOTE);
+    else set_status("", "");
+}
+mode_status();
+
+fun system_update(progress) {
+    # a number apt wrote just before it ended can come after the install
+    # is over; it put the update words back up before the sign-in screen
+    if (global.updates_over) return;
+    global.progress = progress;
+    if (global.mode == "waiting-upgrade")
+        global.mode = "system-upgrade";
+    else if (global.mode != "system-upgrade" && global.mode != "firmware-upgrade")
+        global.mode = "updates";
+    # "Finishing updates" stays while dpkg ends what a cut left half done;
+    # the first number from apt puts the percentage back
+    if (global.finishing) {
+        global.finishing = 0;
+        global.showing_message = 0;
+    }
+    if (!global.showing_message) mode_status();
+}
+Plymouth.SetSystemUpdateFunction(system_update);
+
+# ---- messages ----
+# cryptsetup, fsck, systemd and friends send technical lines here.
+# None of it shows here: it stays in the journal.
+# Only Raye's own keys get through:
+#   raye:remove-usb            live system, after an install
+#   raye:fsck:<drive name>     a drive check that takes a while
+#   raye:finishing-updates     an update cut short is being finished
+#   raye:go-back               the boot menu entry that goes back to a restore point
+#   raye:go-back-failed        that restore point could not be restored
+#   raye:firmware-step:<i>:<n> device i of n is being written
+#   raye:mode:<mode>           updates, system-upgrade or firmware-upgrade
+#                              without plymouth change-mode, which reads
+#                              the script again from the installed system
+#                              (English) once the disk is up
+#   raye:mode:prepare          on the way down to a restart that installs
+#                              updates
+#   raye:mode:boot             the updates are in and the start-up goes
+#                              on to the sign-in screen: words away
+#   raye:slow-step             a step that holds the number for minutes:
+#                              the note says it can take a few minutes
+#   raye:slow-step-done        the usual note again
+#   raye:clear                 puts back what the mode says
+#   raye:tpm-failed            the TPM did not open the disk (from the
+#                              initramfs, see the hook): ask at once
+#   raye:disk-open             the initramfs is done: forget its question
+#   raye:handoff               the sign-in screen takes over next: the
+#                              ring goes, the lockup stays
+# hide-message with any raye: key does the same where plymouthd passes
+# it on (24.004 does not call the script for it).
+fun starts(str, prefix) {
+    return String(str).SubString(0, String(prefix).Length()) == prefix;
+}
+fun kernel_row(str, font, kind, gap) {
+    i = global.kernel.count;
+    img = text(str, font, kind);
+    global.kernel.rows[i].image = img;
+    global.kernel.rows[i].sprite = Sprite(img);
+    global.kernel.rows[i].y = global.kernel.next_y;
+    global.kernel.height = global.kernel.next_y + ink_bottom(str, img);
+    global.kernel.next_y = global.kernel.next_y + img.GetHeight() + gap;
+    global.kernel.count++;
+}
+
+fun show_kernel(code, minutes) {
+    set_status("", "");
+    global.showing_message = 1;
+    global.finishing = 0;
+    global.kernel.count = 0;
+    global.kernel.next_y = 0;
+    if (code == "") {
+        kernel_row(T_KERNEL_INSTALLED, FONT_TITLE, "text", 8);
+        kernel_row(T_KERNEL_RESTARTING, FONT_BODY, "secondary", 0);
+    } else {
+        kernel_row(T_KERNEL_TITLE, FONT_TITLE, "text", 12);
+        kernel_row(T_KERNEL_LABEL, FONT_BODY, "secondary", 2);
+        kernel_row(code, "Inter Semi-Bold 48px", "text", 16);
+        kernel_row(T_KERNEL_INTRO, FONT_BODY, "secondary", 4);
+        kernel_row(T_KERNEL_STEP1, FONT_BODY, "text", 4);
+        kernel_row(T_KERNEL_STEP2, FONT_BODY, "text", 4);
+        kernel_row(T_KERNEL_STEP3, FONT_BODY, "text", 4);
+        kernel_row(T_KERNEL_STEP4, FONT_BODY, "text", 12);
+        kernel_row(T_KERNEL_MISSED, FONT_BODY, "secondary", 12);
+        kernel_row(T_KERNEL_RESTART, FONT_LARGE, "text", 4);
+        kernel_row(T_KERNEL_WAIT_A + minutes + T_KERNEL_WAIT_B, FONT_BODY, "secondary", 0);
+    }
+    move_block();
+    place_block();
+    draw_ring(global.t);
+}
+
+fun message(str) {
+    if (str == "raye:remove-usb") {
+        global.showing_message = 1;
+        global.finishing = 0;
+        set_status(T_REMOVE_USB, "");
+    } else if (str == "raye:finishing-updates") {
+        global.showing_message = 1;
+        global.finishing = 1;
+        set_status(T_FINISHING, T_NOTE);
+    } else if (str == "raye:go-back") {
+        global.showing_message = 1;
+        global.finishing = 0;
+        set_status(T_GO_BACK, T_NOTE);
+    } else if (str == "raye:go-back-failed") {
+        global.showing_message = 1;
+        global.finishing = 0;
+        set_status(T_GO_BACK_FAILED, "");
+    } else if (starts(str, "raye:mode:")) {
+        global.mode = String(str).SubString(10, String(str).Length());
+        global.updates_over = (global.mode == "boot" || global.mode == "reboot" || global.mode == "shutdown");
+        # sent once the disk is up: no question from the initramfs waits
+        global.pending = 0;
+        global.showing_message = 0;
+        global.finishing = 0;
+        global.slow = 0;
+        global.fw_step = "";
+        mode_status();
+    } else if (starts(str, "raye:kernel-code:")) {
+        s = String(str);
+        code = s.CharAt(17);
+        for (i = 18; i < 23; i++) code = code + " " + s.CharAt(i);
+        show_kernel(code, s.SubString(24, s.Length()));
+    } else if (str == "raye:kernel-installed") {
+        show_kernel("", "");
+    } else if (starts(str, "raye:firmware-step:")) {
+        global.fw_step = String(str).SubString(19, String(str).Length());
+        if (!global.showing_message) mode_status();
+    } else if (str == "raye:slow-step") {
+        global.slow = 1;
+        if (!global.showing_message) mode_status();
+    } else if (str == "raye:slow-step-done") {
+        global.slow = 0;
+        if (!global.showing_message) mode_status();
+    } else if (str == "raye:clear") {
+        hide_message(str);
+    } else if (str == "raye:tpm-failed") {
+        global.tpm_failed = 1;
+    } else if (str == "raye:disk-open") {
+        forget_password();
+    } else if (str == "raye:handoff") {
+        hand_off();
+    } else if (starts(str, "raye:fsck:")) {
+        global.showing_message = 1;
+        global.finishing = 0;
+        set_status(T_FSCK_A + String(str).SubString(10, String(str).Length()) + T_FSCK_B, "");
+    }
+}
+fun hide_message(str) {
+    if (starts(str, "raye:")) {
+        global.showing_message = 0;
+        global.finishing = 0;
+        mode_status();
+    }
+}
+fun quiet(str) {
+}
+fun hand_off() {
+    global.handoff = 1;
+    anim_draw(global.t);
+    draw_ring(global.t);
+    # without the ring the lockup alone is the block
+    move_block();
+}
+Plymouth.SetDisplayMessageFunction(message);
+Plymouth.SetHideMessageFunction(hide_message);
+Plymouth.SetUpdateStatusFunction(quiet);
+
+# ---- disk password ----
+# Drawn like a disk recovery screen, the RiftOS way: the lockup moves
+# up, a title, the field with bullets, the keyboard layout and the
+# recovery key hint. A wrong password shakes the field and says so.
+FIELD = Image("field.png");
+BULLET = Image("bullet.png");
+MAX_BULLETS = 23;
+
+# tpm.png is there when the TPM opens this disk (see the hook). The chip
+# and the key derivation take a few seconds, longer on a slow machine:
+# the ring keeps turning and the field waits until the initramfs says
+# the TPM said no (raye:tpm-failed), 20 s at most. A key shows it at
+# once. Without the TPM, ask straight away.
+if (Image("tpm.png")) WAIT = 20 * FPS;
+else WAIT = 0;
+global.tpm = WAIT > 0;
+global.tpm_failed = 0;
+
+global.asking = 0;
+global.pending = 0;
+global.typed = 0;
+global.answered = 0;
+global.wrong = 0;
+global.shake_t = -100;
+global.home_at = 0;
+# wrong passwords since the screen first asked; the typed text, kept only
+# to show it on request (F2) and only while it matches what plymouth counts
+global.tries = 0;
+global.reveal = 0;
+global.buf = "";
+global.last_count = 0;
+
+fun text_sprite(name, str, font, kind, y) {
+    global.ask[name] = NULL;
+    if (str == "") return 0;
+    img = text(str, font, kind);
+    global.ask[name] = Sprite(img);
+    global.ask[name].SetPosition(Math.Int(cx - img.GetWidth() / 2), Math.Int(y), 10);
+    global.ask_bottom = y + ink_bottom(str, img);
+    return img.GetHeight();
+}
+
+# The password screen: the lockup, then a title, the field, and the lines
+# under it, all centred as one block. Laid out once from 0 to know its
+# height, then for real.
+fun build_field(title) {
+    global.ask_title = title;
+    global.ring_on = 0;
+    global.asking = 1;
+    draw_status();
+    lay_field(title, 0);
+    height = 2 * global.eye_half + 32 + global.ask_bottom;
+    global.ask_top = Math.Int(cy - height / 2 + 0.5);
+    lay_field(title, global.ask_top + 2 * global.eye_half + 32);
+    move_block();
+}
+
+fun lay_field(title, top) {
+    tpm = global.tpm && !global.question;
+    if (tpm && title == T_PASSWORD) title = T_TPM;
+    global.title_y = top;
+
+    text_sprite("title", title, FONT_TITLE, "text", top);
+    y = top + 40;
+    if (tpm) {
+        text_sprite("tpm1", T_TPM_1, FONT_BODY, "secondary", y);
+        text_sprite("tpm2", T_TPM_2, FONT_BODY, "secondary", y + 22);
+        y = y + 52;
+    }
+    global.field_x = Math.Int(cx - FIELD.GetWidth() / 2);
+    global.field_y = Math.Int(y + 4);
+    global.ask.box = Sprite(FIELD);
+    global.ask.box.SetPosition(global.field_x, global.field_y, 10);
+    global.ask_bottom = global.field_y + FIELD.GetHeight();
+
+    y = global.field_y + FIELD.GetHeight() + 12;
+    global.note_y = y;
+    y = y + 28;
+    if (!global.question) {
+        if (text_sprite("keyboard", T_KEYBOARD, FONT_BODY, "secondary", y)) y = y + 24;
+        text_sprite("hint", T_HINT, FONT_BODY, "secondary", y);
+        y = y + 24;
+        global.reveal_y = y;
+        global.reveal_text = "";
+        update_reveal_line();
+    }
+    global.ask_bottom = global.ask_bottom - top;
+}
+
+# the line that says F2 shows the password, or hides it again
+fun update_reveal_line() {
+    str = T_SHOW;
+    if (global.reveal) str = T_HIDE;
+    if (str != global.reveal_text) {
+        global.reveal_text = str;
+        text_sprite("reveal", str, FONT_BODY, "secondary", global.reveal_y);
+    }
+}
+
+# the line under the field: the error wins over Caps Lock, which wins
+# over the count of what is typed (a 48-digit key is a long way to type)
+fun update_note() {
+    str = "";
+    kind = "error";
+    if (global.wrong) {
+        str = T_WRONG;
+        if (global.tries > 1) str = T_WRONG_A + global.tries + T_WRONG_B;
+    } else if (Plymouth.GetCapslockState()) {
+        str = T_CAPS;
+        kind = "secondary";
+    } else if (global.last_count > 0 && !global.question) {
+        str = T_COUNT_A + global.last_count + T_COUNT_B;
+        kind = "secondary";
+    }
+    if (str != global.note_text) {
+        global.note_text = str;
+        text_sprite("note", str, FONT_BODY, kind, global.note_y);
+    }
+}
+
+fun draw_bullets(count, entry) {
+    shown = Math.Min(count, MAX_BULLETS);
+    global.shown = shown;
+    off = global.shake;
+    if (global.question) {
+        if (entry != global.entry_text) {
+            global.entry_text = entry;
+            global.ask.entry = NULL;
+            if (entry != "") {
+                global.ask.entry_image = text(entry, FONT_BODY, "text");
+                global.ask.entry = Sprite(global.ask.entry_image);
+            }
+        }
+        if (global.ask.entry)
+            global.ask.entry.SetPosition(global.field_x + 12 + off,
+                global.field_y + 20 - global.ask.entry_image.GetHeight() / 2, 11);
+        return;
+    }
+    # F2: the text itself, grouped in sixes when it is all digits (the
+    # way the recovery key is written), the last characters if it is long
+    if (global.reveal && String(global.buf).Length() == global.last_count && global.last_count > 0) {
+        show_text = grouped(global.buf);
+        if (show_text != global.reveal_shown) {
+            global.reveal_shown = show_text;
+            global.ask.entry = NULL;
+            for (i = 0; i < MAX_BULLETS; i++) global.bullet[i] = NULL;
+            global.ask.entry_image = text(show_text, FONT_BODY, "text");
+            global.ask.entry = Sprite(global.ask.entry_image);
+        }
+        global.ask.entry.SetPosition(global.field_x + 12 + off,
+            global.field_y + 20 - global.ask.entry_image.GetHeight() / 2, 11);
+        return;
+    }
+    if (global.ask.entry) {
+        global.ask.entry = NULL;
+        global.reveal_shown = "";
+    }
+    for (i = 0; i < MAX_BULLETS; i++) {
+        if (i < shown) {
+            if (!global.bullet[i]) global.bullet[i] = Sprite(BULLET);
+            global.bullet[i].SetPosition(global.field_x + 14 + i * 14 + off,
+                global.field_y + 19 - BULLET.GetHeight() / 2, 11);
+        } else {
+            global.bullet[i] = NULL;
+        }
+    }
+}
+
+# the typed text as it shows: digits only get a dash after every 6,
+# and a long text keeps its last SHOW_MAX characters
+SHOW_MAX = 26;
+fun grouped(str) {
+    s = String(str);
+    digits = 1;
+    for (i = 0; i < s.Length(); i++) {
+        found = 0;
+        for (j = 0; j < 10; j++)
+            if (s.CharAt(i) == "0123456789".CharAt(j)) found = 1;
+        if (!found) digits = 0;
+    }
+    out = "";
+    run = 0;
+    for (i = 0; i < s.Length(); i++) {
+        if (digits && run == 6) {
+            out = out + "-";
+            run = 0;
+        }
+        out = out + s.CharAt(i);
+        run++;
+    }
+    n = String(out).Length();
+    if (n > SHOW_MAX) out = "..." + String(out).SubString(n - SHOW_MAX + 3, n);
+    return out;
+}
+
+# plymouth counts the keys, the script is only told the text. The count
+# tells what to believe: when it went up, the key that comes next is the
+# character; when it went down, the end of the text goes. Anything else
+# (arrows, F keys, a count that does not match) leaves the bullets.
+fun key_typed(key) {
+    k = String(key);
+    if (k.Length() == 4 && k.SubString(1, 3) == "[[" && k.SubString(3, 4) == "B") {
+        if (global.asking && !global.question) {
+            global.reveal = !global.reveal;
+            global.reveal_shown = "";
+            update_reveal_line();
+        }
+        return;
+    }
+    if (k.Length() == 1 && global.last_count > String(global.buf).Length())
+        global.buf = global.buf + k;
+}
+
+fun show_field(title, count, entry) {
+    global.home_at = 0;
+    if (!global.asking) build_field(title);
+    # the first key after a wrong password clears the error
+    if (count > 0 && global.wrong) global.wrong = 0;
+    global.typed = count > 0 || entry != "";
+    global.last_count = count;
+    if (count < String(global.buf).Length()) global.buf = String(global.buf).SubString(0, count);
+    if (count == 0) global.buf = "";
+    draw_bullets(count, entry);
+    update_note();
+}
+
+fun hide_field() {
+    global.ask = NULL;
+    for (i = 0; i < MAX_BULLETS; i++) global.bullet[i] = NULL;
+    global.asking = 0;
+    global.question = 0;
+    global.note_text = "";
+    global.entry_text = "";
+    global.reveal_shown = "";
+    global.buf = "";
+    global.last_count = 0;
+    global.ring_on = RING_ON;
+    draw_status();
+}
+
+fun eye_home() {
+    global.home_at = 0;
+    move_block();
+}
+
+fun display_password(prompt, count) {
+    global.question = 0;
+    global.last_prompt = prompt;
+    # asked again after the user typed and pressed Enter: it was wrong.
+    # The same question is a wrong password however long the disk took to
+    # say so (each key slot costs a second or more of key derivation, and
+    # a slow PC takes several); another question, a second disk, only
+    # counts as one when it comes soon after.
+    if (global.answered && !global.asking && count == 0
+        && (global.home_at || prompt == global.answered_prompt)) {
+        global.answered = 0;
+        global.wrong = 1;
+        global.tries++;
+        global.buf = "";
+        global.shake_t = global.t;
+        global.pending = 0;
+        show_field(T_PASSWORD, 0, "");
+        return;
+    }
+    if (global.asking || count > 0) {
+        global.pending = 0;
+        show_field(T_PASSWORD, count, "");
+    } else if (!global.pending) {
+        global.pending = 1;
+        global.pending_since = global.t;
+    }
+}
+
+# The disk is open (the initramfs ends, or the updates screen came): a
+# question cryptsetup left behind when the TPM got there first is over.
+# Without this the field turned up in the middle of an offline update.
+fun forget_password() {
+    global.pending = 0;
+    global.answered = 0;
+    global.wrong = 0;
+    global.tries = 0;
+    global.reveal = 0;
+    global.buf = "";
+    if (!global.asking) return;
+    hide_field();
+    eye_home();
+}
+
+fun display_question(prompt, entry) {
+    global.pending = 0;
+    if (!global.asking) global.question = 1;
+    show_field(prompt, String(entry).Length(), entry);
+}
+
+fun display_normal() {
+    # Enter after typing: remember it, a second ask means a wrong password
+    if (global.asking && global.typed) {
+        global.answered = 1;
+        global.answered_prompt = global.last_prompt;
+    } else global.answered = 0;
+    global.pending = 0;
+    global.wrong = 0;
+    if (!global.asking) return;
+    # the lockup stays up while the disk checks the password, so a wrong
+    # one does not make it bounce; it goes home after 4 s
+    if (global.answered) global.home_at = global.t + 4 * FPS;
+    hide_field();
+    if (!global.answered) {
+        global.tries = 0;
+        eye_home();
+    }
+}
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetKeyboardInputFunction(key_typed);
+Plymouth.SetDisplayQuestionFunction(display_question);
+Plymouth.SetDisplayNormalFunction(display_normal);
+
+# ---- every frame ----
+# entrance curve of the tokens, cubic-bezier(0, 0, 0, 1): close enough
+fun ease(p) {
+    q = 1 - Math.Clamp(p, 0, 1);
+    return 1 - q * q * q * q;
+}
+
+global.t = 0;
+global.shake = 0;
+# a new screen size: lay everything out again, the password field too
+fun relayout() {
+    global.home_at = 0;
+    layout();
+    if (global.asking) {
+        global.ask = NULL;
+        global.asking = 0;
+        global.note_text = "";
+        build_field(global.ask_title);
+    } else {
+        draw_status();
+    }
+    snap_block();
+}
+
+fun refresh() {
+    global.t++;
+    t = global.t;
+    if (screen_key() != global.screen_key_now)
+        relayout();
+
+    # the lockup goes home 4 s after the answer; what was answered is
+    # kept, a late "again" is still a wrong password
+    if (global.home_at && t >= global.home_at && !global.asking)
+        eye_home();
+    if (global.pending && (global.tpm_failed || t - global.pending_since >= WAIT))
+        show_field(T_PASSWORD, 0, "");
+
+    if (global.top_t < MOVE) {
+        global.top_t++;
+        global.block_top = global.top_from + (global.top_to - global.top_from) * ease(global.top_t / MOVE);
+        place_block();
+    }
+    anim_draw(t);
+    draw_ring(t);
+
+    if (global.asking) {
+        # wrong password: 6 px, twice, in 250 ms
+        s = (t - global.shake_t) / MOVE;
+        if (s >= 0 && s < 1) global.shake = 6 * Math.Sin(s * 4 * Math.Pi);
+        else global.shake = 0;
+        global.ask.box.SetX(global.field_x + global.shake);
+        draw_bullets(global.shown, global.entry_text);
+        update_note();
+    }
+}
+Plymouth.SetRefreshFunction(refresh);
+# a quit that keeps the picture up (--retain-splash) should not keep a
+# ring that stopped turning, nor the lockup stopped on its way
+fun quit() {
+    hand_off();
+    snap_block();
+}
+Plymouth.SetQuitFunction(quit);

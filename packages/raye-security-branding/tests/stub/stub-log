@@ -1,0 +1,14 @@
+#!/bin/sh
+# Test double for tools that act on the target system's initramfs/GRUB or
+# for chroot. Logs its argv to PKG_LOG, so maintainer-script tests can tell
+# what was called and with which arguments, without touching the test host.
+name=$(basename "$0")
+printf '%s' "$name" >> "$PKG_LOG"
+for arg in "$@"; do
+    printf ' [%s]' "$arg" >> "$PKG_LOG"
+done
+printf '\n' >> "$PKG_LOG"
+case " ${PKG_STUB_FAIL:-} " in
+*" $name "*) exit 1 ;;
+esac
+exit 0

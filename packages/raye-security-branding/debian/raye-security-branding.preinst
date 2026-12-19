@@ -1,0 +1,48 @@
+#!/bin/sh
+set -e
+# RiftOS keeps its edition wording in the real identity files under
+# /usr/lib/raye, the ones raye-release owns and links /usr/lib/os-release,
+# /etc/lsb-release, /etc/issue, /etc/issue.net and the motd script to.
+# Move Raye's originals aside to <file>.raye so ours can take their place
+# and raye-release upgrades keep landing in the backups. None of the
+# symlinks owned by raye-release is touched here.
+OWNER=raye-security-branding
+TARGETS="/usr/lib/raye/os-release /usr/lib/raye/lsb-release /usr/lib/raye/issue /usr/lib/raye/issue.net /usr/lib/raye/motd/10-help-text"
+
+divert() {
+    if [ -n "${DPKG_ROOT:-}" ]; then
+        dpkg-divert --root "$DPKG_ROOT" "$@"
+    else
+        dpkg-divert "$@"
+    fi
+}
+
+root_path() {
+    printf '%s%s' "${DPKG_ROOT:-}" "$1"
+}
+
+case "$1" in
+install | upgrade)
+    for f in $TARGETS; do
+        backup="$f.raye"
+        owner=$(divert --listpackage "$f" 2>/dev/null || true)
+        if [ -n "$owner" ] && [ "$owner" != "$OWNER" ]; then
+            echo "raye-security-branding: $f is already diverted by $owner" >&2
+            exit 1
+        fi
+        if [ "$owner" = "$OWNER" ]; then
+            # Upgrade: leave the diversion (and the .raye original) alone.
+            continue
+        fi
+        # Never rename our own generated file over an existing .raye
+        # backup (an upgrade after a lost diversion database, or a first
+        # install next to a leftover original): register in place.
+        if [ -e "$(root_path "$backup")" ] || [ -L "$(root_path "$backup")" ]; then
+            divert --package "$OWNER" --add --no-rename --divert "$backup" "$f"
+        else
+            divert --package "$OWNER" --add --rename --divert "$backup" "$f"
+        fi
+    done
+    ;;
+esac
+#DEBHELPER#

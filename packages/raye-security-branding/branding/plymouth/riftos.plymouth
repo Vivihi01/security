@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=RiftOS
+Description=RiftOS Cybersecurity Edition, the edition of Raye Linux
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/riftos
+ScriptFile=/usr/share/plymouth/themes/riftos/riftos.script
