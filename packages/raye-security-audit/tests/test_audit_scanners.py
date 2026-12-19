@@ -49,7 +49,7 @@ def test_redact_strips_secret_values(audit):
 
 
 def test_redact_keeps_ordinary_report_text(audit):
-    text = "RiftOS 3.0 (Cybersecurity Edition)\nStatus: active\nSummary: 3 ok"
+    text = "Raye Linux 3.0 (ID=raye; Raye Shade, Cybersecurity Edition of Raye Linux)\nStatus: active\nSummary: 3 ok"
     assert audit.redact(text) == text
 
 

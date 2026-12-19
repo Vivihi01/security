@@ -10,18 +10,25 @@ import pytest
 PKG = Path(__file__).resolve().parents[1]
 SCRIPT = PKG / "raye-security-audit"
 
-RIFTOS_OS = """\
-PRETTY_NAME="RiftOS 3.0 (Cybersecurity Edition)"
-NAME="RiftOS"
+RAYE_BASE_OS = """\
+PRETTY_NAME="Raye Linux 3.0"
+NAME="Raye Linux"
 VERSION_ID="3.0"
-VERSION="3.0 (Cybersecurity Edition)"
+VERSION="3.0"
 VERSION_CODENAME=resolute
 ID=raye
 ID_LIKE="ubuntu debian"
-VARIANT="Cybersecurity Edition"
-VARIANT_ID=security
-LOGO=riftos-logo
+HOME_URL="https://github.com/Raye-Linux"
+SUPPORT_URL="https://github.com/Raye-Linux/handbook"
+BUG_REPORT_URL="https://github.com/Raye-Linux/releases/issues"
+LOGO=raye-eye
 UBUNTU_CODENAME=resolute
+"""
+SHADE_RELEASE = """\
+NAME="Raye Shade"
+EDITION="Cybersecurity Edition of Raye Linux"
+DESCRIPTION="Raye Shade, the Cybersecurity Edition of Raye Linux"
+BASED_ON="Raye Linux"
 """
 UBUNTU_OS = """\
 PRETTY_NAME="Ubuntu 26.04 LTS"
@@ -99,9 +106,10 @@ def make_sysroot(tmp_path, name="root", full_tools=False, disabled=True):
     bindir = tmp_path / (name + "-bin")
     bindir.mkdir(parents=True, exist_ok=True)
     log = tmp_path / (name + "-stub.log")
-    write(root, "etc/os-release", RIFTOS_OS)
-    write(root, "etc/hostname", "riftos-test\n")
-    write(root, "proc/sys/kernel/osrelease", "7.0.0-riftos-test\n")
+    write(root, "etc/os-release", RAYE_BASE_OS)
+    write(root, "usr/lib/raye-shade/raye-shade-release", SHADE_RELEASE)
+    write(root, "etc/hostname", "raye-shade-test\n")
+    write(root, "proc/sys/kernel/osrelease", "7.0.0-raye-shade-test\n")
     write(root, "sys/firmware/efi/efivars/"
                 "SecureBoot-12345678-1234-1234-1234-123456789abc",
           b"\x06\x00\x00\x00\x01")

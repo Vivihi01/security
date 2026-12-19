@@ -29,10 +29,10 @@ def test_full_report_schema_and_checks(audit, tmp_path):
     root, bindir, env = make_sysroot(tmp_path, full_tools=True)
     report = build_json(audit, env, root)
     assert report["schema"] == 1
-    assert "RiftOS" in report["edition"] and "Raye Linux Security" in report["edition"]
+    assert report["edition"] == "Raye Shade - Cybersecurity Edition of Raye Linux"
     assert report["read_only"] is True
     assert report["generated_at"].endswith("Z")
-    assert report["host"] == {"hostname": "riftos-test", "kernel": "7.0.0-riftos-test"}
+    assert report["host"] == {"hostname": "raye-shade-test", "kernel": "7.0.0-raye-shade-test"}
     assert [check["id"] for check in report["checks"]] == ENTITY_IDS
     for check in report["checks"]:
         assert check["status"] in ("ok", "attention", "info", "unknown")
@@ -69,11 +69,11 @@ def test_human_report_lists_checks_and_summary(audit, tmp_path, capsys):
     rc = audit.main(["--root", str(root)], env=env)
     assert rc == 0
     text = capsys.readouterr().out
-    assert "RiftOS / Raye Linux Security - read-only security report" in text
+    assert "Raye Shade - Cybersecurity Edition of Raye Linux - read-only security report" in text
     assert "Nothing was changed. No report data was sent anywhere." in text
     assert "[OK] Operating system identity" in text
     assert "Summary: 10 ok, 0 attention, 0 info, 0 unknown" in text
-    assert "riftos-test" in text and "7.0.0-riftos-test" in text
+    assert "raye-shade-test" in text and "7.0.0-raye-shade-test" in text
 
 
 def test_json_stdout_and_quiet(audit, tmp_path, capsys):
@@ -161,7 +161,7 @@ def test_root_can_come_from_environment(audit, tmp_path, capsys):
     rc = audit.main(["--json", "--quiet", "--output", str(tmp_path / "r.json")], env=env)
     assert rc == 0
     data = json.loads((tmp_path / "r.json").read_text())
-    assert data["host"]["hostname"] == "riftos-test"
+    assert data["host"]["hostname"] == "raye-shade-test"
 
 
 def test_missing_tools_and_features_never_crash_full_report(audit, tmp_path):

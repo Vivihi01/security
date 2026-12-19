@@ -1,8 +1,9 @@
 # raye-security-audit
 
-Read-only local security report for RiftOS / Raye Linux Security, written
-with the Python 3 standard library only. No daemon, no automatic run, no
-auto-fix, no telemetry.
+Read-only local security report for **Raye Shade**, the Cybersecurity
+Edition of Raye Linux, written with the Python 3 standard library only. No
+daemon, no automatic run, no auto-fix, no telemetry. It complements the
+official Raye Linux 3.0 base without changing any system setting.
 
 ```sh
 raye-security-audit                  # human-readable report on stdout
@@ -14,8 +15,9 @@ raye-security-audit --run clamscan --target /home/user/Downloads
 
 ## What it checks (read-only)
 
-- operating system identity from `os-release` (confirms `ID=raye` and the
-  RiftOS edition wording);
+- operating system identity from `os-release` (confirms the official
+  `ID=raye` base identity and reports the optional Raye Shade add-on
+  metadata at `/usr/lib/raye-shade/raye-shade-release`);
 - Secure Boot EFI variable (`enabled`, `disabled`, `unavailable`);
 - TPM presence (`/sys/class/tpm`, `/dev/tpm0`);
 - disk encryption from `/proc/mounts` and `/etc/crypttab`;

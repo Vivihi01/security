@@ -14,7 +14,7 @@ Package: raye-security-audit
 Architecture: all
 Depends: python3,
          ${misc:Depends}
-Description: read-only local security report for RiftOS / Raye Linux Security
+Description: read-only local security report for Raye Shade
  raye-security-audit reads existing Raye/Ubuntu and system state (Secure
  Boot, TPM, disk encryption, ufw, listening sockets, AppArmor, package list
  freshness, automatic scanner schedules and the default tool set) and

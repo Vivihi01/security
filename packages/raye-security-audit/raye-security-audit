@@ -1,13 +1,15 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""RiftOS / Raye Linux Security - read-only local security report.
+"""Raye Shade - read-only local security report.
 
-The command reads existing Raye/Ubuntu and system state (os-release,
-Secure Boot EFI variable, TPM presence, encrypted root, ufw state, listening
-sockets, AppArmor, package-list freshness, automatic scanner schedules and
-the default tool set) and prints a local report.  It never changes system
-settings, never deletes or quarantines files, never starts a daemon and
-never sends anything over the network.
+Raye Shade is the Cybersecurity Edition of Raye Linux, an add-on layer on
+top of the official Raye Linux 3.0 base. The command reads existing
+Raye/Ubuntu and system state (os-release, Secure Boot EFI variable, TPM
+presence, encrypted root, ufw state, listening sockets, AppArmor,
+package-list freshness, automatic scanner schedules and the default tool
+set) and prints a local report.  It never changes system settings, never
+deletes or quarantines files, never starts a daemon and never sends
+anything over the network.
 
 Scanners (rkhunter, chkrootkit, lynis, clamscan, debsums, aide) are only run
 when explicitly requested with --run NAME; their output is truncated and
@@ -36,7 +38,7 @@ import time
 _ = gettext.gettext
 
 SCHEMA = 1
-EDITION = "RiftOS / Raye Linux Security"
+EDITION = "Raye Shade - Cybersecurity Edition of Raye Linux"
 DEFAULT_TIMEOUT = 600
 DEFAULT_MAX_OUTPUT = 65536
 UPDATE_AGE_WARN_DAYS = 7
@@ -49,8 +51,9 @@ STATUS_UNKNOWN = "unknown"
 
 # package -> (commands, paths).  A package counts as detected when any
 # command is on PATH or any of its files exists under the inspected root.
-# The list is the full default tool set from the Raye Linux Security plan
-# (raye-security metapackage, without raye-security-audit itself).
+# The list is the full default tool set of Raye Shade from the Raye Linux
+# 3.0 audit plan (raye-security metapackage, without raye-security-audit
+# itself).
 DEFAULT_TOOLS = [
     ("nmap", ["nmap"], []),
     ("ncat", ["ncat"], []),
@@ -385,6 +388,7 @@ def check_os_identity(ctx):
     values = parse_kv(text)
     os_id = values.get("ID", "")
     id_like = values.get("ID_LIKE", "")
+    marker = parse_kv(ctx.read_text("/usr/lib/raye-shade/raye-shade-release") or "")
     details = {
         "name": values.get("NAME", ""),
         "pretty_name": values.get("PRETTY_NAME", ""),
@@ -394,11 +398,19 @@ def check_os_identity(ctx):
         "variant": values.get("VARIANT", ""),
         "variant_id": values.get("VARIANT_ID", ""),
         "logo": values.get("LOGO", ""),
+        "shade_name": marker.get("NAME", ""),
+        "shade_edition": marker.get("EDITION", ""),
     }
     pretty = values.get("PRETTY_NAME") or values.get("NAME") or os_id or "unknown"
     if os_id == "raye":
         status = STATUS_OK
-        summary = _("%(pretty)s (ID=raye, Raye technical identity).") % {"pretty": pretty}
+        if marker.get("NAME") and marker.get("EDITION"):
+            summary = _("%(pretty)s (ID=raye; %(name)s, %(edition)s).") % {
+                "pretty": pretty, "name": marker["NAME"],
+                "edition": marker["EDITION"]}
+        else:
+            summary = _("%(pretty)s (ID=raye, official Raye Linux base identity).") % {
+                "pretty": pretty}
     elif os_id in ("ubuntu", "debian") or any(
             token in id_like.split() for token in ("ubuntu", "debian", "raye")):
         status = STATUS_INFO
@@ -899,7 +911,7 @@ STATUS_LABELS = {
 
 def render_text(report):
     lines = []
-    lines.append(_("RiftOS / Raye Linux Security - read-only security report"))
+    lines.append(_("Raye Shade - Cybersecurity Edition of Raye Linux - read-only security report"))
     host = report.get("host", {})
     lines.append(_("Host: %(host)s  Kernel: %(kernel)s") % {
         "host": host.get("hostname", ""), "kernel": host.get("kernel", "")})
@@ -974,7 +986,7 @@ def parse_args(argv=None, env=None):
     env = os.environ if env is None else env
     parser = argparse.ArgumentParser(
         prog="raye-security-audit",
-        description=_("Read-only local security report for RiftOS / Raye Linux Security."))
+        description=_("Read-only local security report for Raye Shade, the Cybersecurity Edition of Raye Linux."))
     parser.add_argument("--json", action="store_true",
                         help=_("write the report as JSON instead of text"))
     parser.add_argument("--output", metavar="FILE",

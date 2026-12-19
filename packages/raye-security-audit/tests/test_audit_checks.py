@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from conftest import (DISABLED_PATHS, RIFTOS_OS, UBUNTU_OS, check_by_id,
+from conftest import (DISABLED_PATHS, RAYE_BASE_OS, UBUNTU_OS, check_by_id,
                       make_sysroot, stub_say, write)
 
 
@@ -19,15 +19,29 @@ def run_check(audit, func, root, env, **kwargs):
 
 # ---- os identity ----
 
-def test_os_identity_riftos_keeps_raye_id(audit, tmp_path):
+def test_os_identity_raye_shade_keeps_official_base_identity(audit, tmp_path):
     root, bindir, env = make_sysroot(tmp_path)
     check = run_check(audit, audit.check_os_identity, root, env)
     assert check["status"] == "ok"
-    assert "RiftOS 3.0 (Cybersecurity Edition)" in check["summary"]
+    assert "Raye Linux 3.0" in check["summary"]
     assert "ID=raye" in check["summary"]
+    assert "Raye Shade" in check["summary"]
+    assert "Cybersecurity Edition of Raye Linux" in check["summary"]
     assert check["details"]["id"] == "raye"
-    assert check["details"]["variant_id"] == "security"
-    assert check["details"]["logo"] == "riftos-logo"
+    assert check["details"]["name"] == "Raye Linux"
+    assert check["details"]["pretty_name"] == "Raye Linux 3.0"
+    assert check["details"]["logo"] == "raye-eye"
+    assert check["details"]["shade_name"] == "Raye Shade"
+    assert check["details"]["shade_edition"] == "Cybersecurity Edition of Raye Linux"
+
+
+def test_os_identity_without_raye_shade_marker_reports_base_only(audit, tmp_path):
+    root, bindir, env = make_sysroot(tmp_path)
+    (root / "usr/lib/raye-shade/raye-shade-release").unlink()
+    check = run_check(audit, audit.check_os_identity, root, env)
+    assert check["status"] == "ok"
+    assert "official Raye Linux base identity" in check["summary"]
+    assert check["details"]["shade_name"] == ""
 
 
 def test_os_identity_plain_ubuntu_is_informational(audit, tmp_path):
