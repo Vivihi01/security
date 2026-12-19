@@ -1,9 +1,8 @@
 #!/bin/sh
 set -e
-# See raye-security-branding.preinst. All paths are prefixed with
+# Raye Shade sign-in and boot theme add-on. All paths are prefixed with
 # DPKG_ROOT when dpkg installs into another root; tools that act on a
-# target system are run inside that root.
-OWNER=raye-security-branding
+# target system are run inside that root. No raye-release file is touched.
 root="${DPKG_ROOT:-}"
 
 root_path() {
@@ -18,27 +17,18 @@ in_target() {
     fi
 }
 
-refresh_identity() {
-    helper="$(root_path /usr/lib/raye-security/riftos-release.py)"
-    if [ -f "$helper" ]; then
-        python3 "$helper" refresh --root "$root" --quiet
-    fi
-}
-
 case "$1" in
 configure)
-    # Rebuild the RiftOS wording from raye-release's .raye originals.
-    refresh_identity
-
-    # RiftOS boot screen: installed at priority 300, above Raye's 200.
+    # The Raye Shade boot screen is an add-on, installed at priority 300,
+    # above Raye's 200. Removing the package drops it back to Raye's theme.
     if [ -n "$root" ]; then
         update-alternatives --root "$root" --install \
             /usr/share/plymouth/themes/default.plymouth default.plymouth \
-            /usr/share/plymouth/themes/riftos/riftos.plymouth 300
+            /usr/share/plymouth/themes/raye-shade/raye-shade.plymouth 300
     else
         update-alternatives --install \
             /usr/share/plymouth/themes/default.plymouth default.plymouth \
-            /usr/share/plymouth/themes/riftos/riftos.plymouth 300
+            /usr/share/plymouth/themes/raye-shade/raye-shade.plymouth 300
     fi
 
     if [ -x "$(root_path /usr/sbin/update-initramfs)" ] && \
@@ -46,23 +36,19 @@ configure)
         in_target /usr/sbin/update-initramfs -u || true
     fi
 
-    # GRUB reads the theme from /boot, which stays readable when the rest
-    # of the disk is encrypted. Raye's /boot/grub/themes/raye is untouched.
+    # GRUB reads the add-on theme from /boot, which stays readable when the
+    # rest of the disk is encrypted. Raye's /boot/grub/themes/raye is never
+    # touched; only our own raye-shade copy is refreshed.
     if [ -d "$(root_path /boot/grub)" ] && \
-            [ -d "$(root_path /usr/share/grub/themes/riftos)" ]; then
-        rm -rf "$(root_path /boot/grub/themes/riftos)"
-        mkdir -p "$(root_path /boot/grub/themes/riftos)"
-        cp -r "$(root_path /usr/share/grub/themes/riftos)/." \
-            "$(root_path /boot/grub/themes/riftos)/"
+            [ -d "$(root_path /usr/share/grub/themes/raye-shade)" ]; then
+        rm -rf "$(root_path /boot/grub/themes/raye-shade)"
+        mkdir -p "$(root_path /boot/grub/themes/raye-shade)"
+        cp -r "$(root_path /usr/share/grub/themes/raye-shade)/." \
+            "$(root_path /boot/grub/themes/raye-shade)/"
     fi
     if [ -e "$(root_path /boot/grub/grub.cfg)" ]; then
         in_target update-grub || true
     fi
-    ;;
-triggered)
-    # File trigger on /usr/lib/raye: raye-release or the base changed a
-    # file under it, so regenerate the RiftOS wording from the backups.
-    refresh_identity
     ;;
 esac
 #DEBHELPER#

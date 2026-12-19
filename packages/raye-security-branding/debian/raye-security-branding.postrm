@@ -1,29 +1,17 @@
 #!/bin/sh
 set -e
-# dpkg has already removed this package's files before postrm runs, so
-# this script must not rely on the Python helper shipped by the package.
-# It does the same owner-filtered diversion restore in shell.
-OWNER=raye-security-branding
+# Remove only the Raye Shade add-on's own /boot theme copy. Raye's
+# /boot/grub/themes/raye and raye-release's identity files are untouched.
 root="${DPKG_ROOT:-}"
 
 root_path() {
     printf '%s%s' "$root" "$1"
 }
 
-divert() {
-    if [ -n "$root" ]; then
-        dpkg-divert --root "$root" "$@"
-    else
-        dpkg-divert "$@"
-    fi
-}
-
-case "$1" in
-remove | purge | abort-install | disappear)
-    # Remove the /boot copy of the RiftOS theme, then let update-grub see
-    # the drop-in gone. Raye's /boot/grub/themes/raye is never touched.
-    if [ -d "$(root_path /boot/grub/themes/riftos)" ]; then
-        rm -rf "$(root_path /boot/grub/themes/riftos)"
+if [ "$1" = remove ] || [ "$1" = purge ] || \
+        [ "$1" = abort-install ] || [ "$1" = disappear ]; then
+    if [ -d "$(root_path /boot/grub/themes/raye-shade)" ]; then
+        rm -rf "$(root_path /boot/grub/themes/raye-shade)"
     fi
     if [ -e "$(root_path /boot/grub/grub.cfg)" ]; then
         if [ -n "$root" ]; then
@@ -32,21 +20,5 @@ remove | purge | abort-install | disappear)
             update-grub || true
         fi
     fi
-
-    # --list does not filter by package: keep only lines ending in our
-    # owner, so Raye's and other packages' diversions are left alone.
-    divert --list | while read -r kind _ file _ to _ owner; do
-        [ "$kind" = diversion ] && [ "$owner" = "$OWNER" ] || continue
-        if [ -e "$(root_path "$to")" ] || [ -L "$(root_path "$to")" ]; then
-            # Our generated replacement is in the way of the rename; drop
-            # it and put the real Raye original back.
-            rm -f "$(root_path "$file")"
-            divert --package "$OWNER" --remove --rename --divert "$to" "$file"
-        else
-            divert --package "$OWNER" --remove --no-rename --divert "$to" "$file"
-            rm -f "$(root_path "$file")"
-        fi
-    done
-    ;;
-esac
+fi
 #DEBHELPER#

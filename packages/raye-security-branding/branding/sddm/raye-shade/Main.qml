@@ -1,6 +1,6 @@
-// RiftOS sign-in screen (RiftOS / Raye Linux Security).
+// Raye Shade sign-in screen (Cybersecurity Edition of Raye Linux).
 //
-// A small, self-contained SDDM greeter theme: the RiftOS wallpaper and
+// A small, self-contained SDDM greeter theme: the Raye Shade wallpaper and
 // lockup, one account field, a password field and the usual power
 // actions. It uses only QtQuick so any SDDM Qt 6 greeter can load it.
 // No password is stored, logged or sent anywhere except sddm.login().
@@ -85,7 +85,7 @@ Rectangle {
 
     Image {
         anchors.fill: parent
-        source: "file:///usr/share/wallpapers/RiftOS/contents/images/1920x1080.png"
+        source: "file:///usr/share/wallpapers/Raye-Shade/contents/images/1920x1080.png"
         fillMode: Image.PreserveAspectCrop
         asynchronous: false
         smooth: true
@@ -99,7 +99,7 @@ Rectangle {
         y: Math.round((root.height - height) / 2)
         width: 780
         height: 539
-        source: "riftos-lockup.png"
+        source: "raye-shade-lockup.png"
         fillMode: Image.PreserveAspectFit
         smooth: true
     }
@@ -139,7 +139,7 @@ Rectangle {
         Text {
             x: 56
             y: 110
-            text: "RiftOS \u00b7 Cybersecurity Edition"
+            text: "Raye Shade \u00b7 Cybersecurity Edition of Raye Linux"
             color: "#67d3ff"
             font.family: "Inter"
             font.pixelSize: 22

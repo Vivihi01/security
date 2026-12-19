@@ -1,4 +1,4 @@
-# Words of the RiftOS boot screen, Brazilian Portuguese.
+# Words of the Raye Shade boot screen, Brazilian Portuguese.
 # key=text. A {name} part is filled in when the screen is drawn.
 password_title=Insira a senha deste disco
 recovery_hint=Esqueceu? Digite sua chave de recuperação, com os hifens.
@@ -10,7 +10,7 @@ hide_password=Pressione F2 para ocultar a senha
 caps_lock=Caps Lock está ativado
 keyboard=Teclado: {layout}
 tpm_title=As configurações de segurança deste PC mudaram
-tpm_line1=Digite a senha do disco ou a chave de recuperação para iniciar o RiftOS.
+tpm_line1=Digite a senha do disco ou a chave de recuperação para iniciar o Raye Shade.
 tpm_line2=Voltará a funcionar sozinho após a próxima atualização.
 shutdown=Desligando
 reboot=Reiniciando
@@ -24,19 +24,19 @@ go_back_failed=Não foi possível voltar a esse ponto de restauração. Iniciand
 firmware=Instalando o firmware
 firmware_note=Não desligue o PC. Isso pode levar alguns minutos.
 firmware_of=de
-upgrade=Atualizando o RiftOS  {n}%
+upgrade=Atualizando o Raye Shade  {n}%
 remove_usb=Você já pode remover o pen drive
 fsck=Verificando e reparando a unidade ({label})
 
-kernel_title=RiftOS: uma última etapa, o kernel do RiftOS
+kernel_title=Raye Shade: uma última etapa, o kernel do Raye Shade
 kernel_label=Seu código:
 kernel_intro=Depois da reinicialização, uma tela azul aparece por 10 segundos:
 kernel_step1=1. Pressione qualquer tecla.
 kernel_step2=2. Escolha "Enroll MOK", depois "Continue" e depois "Yes".
 kernel_step3=3. Digite o código acima e pressione Enter.
 kernel_step4=4. Escolha "Reboot".
-kernel_missed=Se você perder, nada quebra: o RiftOS inicia como de costume.
+kernel_missed=Se você perder, nada quebra: o Raye Shade inicia como de costume.
 kernel_restart=Pressione qualquer tecla para reiniciar agora.
-kernel_wait=Sem tecla, o RiftOS continua em {minutes} minutos e pergunta de novo na próxima inicialização.
-kernel_installed=RiftOS: mudando para o kernel do RiftOS.
+kernel_wait=Sem tecla, o Raye Shade continua em {minutes} minutos e pergunta de novo na próxima inicialização.
+kernel_installed=Raye Shade: mudando para o kernel do Raye Shade.
 kernel_restarting=Reiniciando...

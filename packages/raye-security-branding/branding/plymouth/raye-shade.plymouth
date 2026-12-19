@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Raye Shade
+Description=Raye Shade, the Cybersecurity Edition of Raye Linux
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/raye-shade
+ScriptFile=/usr/share/plymouth/themes/raye-shade/raye-shade.script

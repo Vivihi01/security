@@ -1,8 +1,0 @@
-# The maintainer scripts divert a run-time list of vendor files and support
-# alternate roots (--root). Lintian's static diversion parser cannot follow
-# paths or --root options passed through shell helpers, so it sees unknown
-# and unmatched diversion paths. The full lifecycle (install, vendor
-# upgrade, removal, purge, abort, foreign-owner guard, lost diversion
-# database) is covered by tests/test_maintainer_scripts.py.
-raye-security-branding: diversion-for-unknown-file
-raye-security-branding: orphaned-diversion

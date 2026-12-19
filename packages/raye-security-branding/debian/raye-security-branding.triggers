@@ -1,5 +1,0 @@
-# raye-release's identity files live under /usr/lib/raye. Its upgrades
-# unpack a new original to /usr/lib/raye/<file>.raye (through our
-# diversion), so refresh the generated RiftOS wording from it. noawait
-# keeps the base package's configure from waiting on this small script.
-interest-noawait /usr/lib/raye

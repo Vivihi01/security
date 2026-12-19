@@ -17,13 +17,13 @@ in_target() {
 if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
     if [ -n "$root" ]; then
         update-alternatives --root "$root" --remove default.plymouth \
-            /usr/share/plymouth/themes/riftos/riftos.plymouth || true
+            /usr/share/plymouth/themes/raye-shade/raye-shade.plymouth || true
     else
         update-alternatives --remove default.plymouth \
-            /usr/share/plymouth/themes/riftos/riftos.plymouth || true
+            /usr/share/plymouth/themes/raye-shade/raye-shade.plymouth || true
     fi
-    # Drop the RiftOS theme and hook from the initramfs before the files
-    # go away, so the next boot uses Raye's theme again.
+    # Drop the Raye Shade theme and hook from the initramfs before the files
+    # go away, so the next boot uses Raye's own theme again.
     if [ -x "$(root_path /usr/sbin/update-initramfs)" ] && \
             ls "$(root_path /boot)"/initrd.img-* >/dev/null 2>&1; then
         in_target /usr/sbin/update-initramfs -u || true

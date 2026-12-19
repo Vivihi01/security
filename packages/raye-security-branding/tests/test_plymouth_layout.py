@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Layout regression tests for the RiftOS Plymouth script.
+"""Layout regression tests for the Raye Shade Plymouth script.
 
-Adapted from Raye Linux's GPL-3.0-or-later theme test suite: the script is
-run by plyscript.py, which lays screens out the way plymouth's script
-plugin does, and checks that the RiftOS lockup, ring and words sit as one
-block in the middle of every screen in the boot states.
+Adapted from Raye Linux's GPL-3.0-or-later theme test suite (raye-theme
+1.0.30): the script is run by plyscript.py, which lays screens out the way
+plymouth's script plugin does, and checks that the Raye Shade lockup, ring
+and words sit as one block in the middle of every screen in the boot states.
 """
 import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -15,7 +14,7 @@ pytest.importorskip("PIL")
 from conftest import PKG, runtime_theme  # noqa: E402
 from plyscript import Plymouth  # noqa: E402
 
-HOOK = PKG / "branding" / "initramfs" / "riftos-plymouth"
+HOOK = PKG / "branding" / "initramfs" / "raye-shade-plymouth"
 TOLERANCE = 2
 FPS = 60
 SETTLE = FPS  # longer than any glide
@@ -32,10 +31,10 @@ def rendered(request, tmp_path_factory):
     root = tmp_path_factory.mktemp("root-" + request.param)
     themes = root / "usr/share/plymouth/themes"
     themes.mkdir(parents=True)
-    theme = runtime_theme(themes / "riftos")
+    theme = runtime_theme(themes / "raye-shade")
     result = subprocess.run(
         ["sh", str(HOOK), "render", request.param, ""],
-        env={"PATH": "/usr/bin:/bin", "RIFTOS_PLYMOUTH_ROOT": str(root)},
+        env={"PATH": "/usr/bin:/bin", "RAYE_SHADE_PLYMOUTH_ROOT": str(root)},
         capture_output=True, text=True, check=True)
     return result.stdout, theme
 
@@ -90,7 +89,6 @@ STATES = {
 
 
 def off_centre(p):
-    """(screen size, dx, dy) of the block on every screen."""
     out = []
     for (sx, sy, sw, sh), box in p.ink_boxes():
         assert box is not None, f"nothing drawn on the {sw}x{sh} screen"

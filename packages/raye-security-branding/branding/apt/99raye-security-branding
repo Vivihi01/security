@@ -1,5 +1,0 @@
-// Refresh RiftOS edition wording after any apt run.
-// If raye-release or an Ubuntu base package changed the files under
-// /usr/lib/raye, the RiftOS replacements are regenerated from the .raye
-// originals. Failures never break the apt transaction.
-DPkg::Post-Invoke { "/usr/lib/raye-security/riftos-release.py refresh --quiet || true"; };

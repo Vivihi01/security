@@ -1,68 +1,78 @@
 # raye-security-branding
 
-The RiftOS identity for **Raye Linux Security**, the cybersecurity edition of
-[Raye Linux](https://github.com/Raye-Linux). It is a thin, removable edition
-layer on top of Raye: Raye keeps its kernel, boot chain, installer, desktop,
-firewall, encryption, snapshots and Raye Update; RiftOS supplies the visible
-edition branding and keeps the technical identity `ID=raye` and the `raye-*`
-package conventions so Raye tooling keeps working.
+The **Raye Shade** branding add-on for **Raye Linux 3.0**, the official Raye
+Linux base. Raye Shade is the **Cybersecurity Edition of Raye Linux**: Raye
+Linux remains the only underlying OS, its official identity stays intact and
+this package can be installed, upgraded and removed independently.
 
 ## What the package installs
 
-- **Plymouth boot screen** only from RiftOS's own artwork: the supplied
-  no-background master logo (`branding/rayelinixde.png` in the repository), the
-  **RiftOS** lockup, **Cybersecurity Edition** directly underneath, and the
-  tagline **The cybersecurity edition of Raye Linux**. The script keeps the
-  Raye boot protocol (`raye:*` keys) so Raye Update, TPM unlock, recovery
-  prompts, offline updates and the sign-in handoff keep working. Ring frames
-  and text use the RiftOS cyan/blue palette.
-- **GRUB boot menu** theme in `/usr/share/grub/themes/riftos` (copied to
-  `/boot/grub/themes/riftos`) and `/etc/default/grub.d/50-riftos-theme.cfg`
-  naming the distributor `RiftOS`. Raye's `/boot/grub/themes/raye` is never
-  touched.
-- **SDDM sign-in theme** `riftos` with `/etc/sddm.conf.d/zz-riftos-branding.conf`
-  selecting it after `sddm-raye.conf`.
-- **Desktop assets**: hicolor icons (`riftos-logo`), pixmap, RiftOS wallpapers
-  in 1080p and 4K, SDDM preview and logo.
-- **Edition wording** in the five real identity files under `/usr/lib/raye`
-  (`os-release`, `lsb-release`, `issue`, `issue.net`, `motd/10-help-text`).
-  `raye-release` owns those files and the symlinks that expose them
-  (`/usr/lib/os-release`, `/etc/lsb-release`, `/etc/issue`, `/etc/issue.net`,
-  `/etc/update-motd.d/10-help-text`); this package diverts only the real files
-  to `<file>.raye` and writes generated RiftOS replacements in their place.
-  - `NAME="RiftOS"`,
-    `PRETTY_NAME="RiftOS <version> (Cybersecurity Edition)"`,
-    `VARIANT="Cybersecurity Edition"`, `VARIANT_ID=security`,
-    `LOGO=riftos-logo`.
-  - Technical identity preserved: `ID=raye`, `ID_LIKE="ubuntu debian"`,
-    `VERSION_ID`, `VERSION_CODENAME`, `UBUNTU_CODENAME` and the Raye URLs.
-  - `lsb-release` reports `DISTRIB_ID=RiftOS`; `issue`/`issue.net` show
-    `RiftOS <version> (Cybersecurity Edition)`; the motd script prints the
-    Raye handbook help URL with RiftOS wording.
-  - `/usr/lib/raye-security/riftos-release.py` regenerates the files from
-    the `.raye` originals on package configure, on the `/usr/lib/raye` file
-    trigger, and after apt runs (`99raye-security-branding`). Missing base
-    files fall back deterministically to the built-in Raye 3.0 baseline.
-  - Removal restores every `.raye` original and leaves other packages'
-    diversions and all `raye-release` symlinks untouched.
+- **Raye Shade identity metadata** in `/usr/lib/raye-shade/raye-shade-release`
+  (`NAME="Raye Shade"`, `EDITION="Cybersecurity Edition of Raye Linux"`,
+  `BASED_ON="Raye Linux"`). The master artwork is the supplied
+  no-background `branding/rayelinixde.png`. It does not pin a base package version and it
+  does **not** ship, modify or divert any `raye-release` file:
+  `/usr/lib/raye/os-release`, `/usr/lib/raye/lsb-release`,
+  `/usr/lib/raye/issue`, `/usr/lib/raye/issue.net` and
+  `/usr/lib/raye/motd/10-help-text` stay exactly as Raye Linux provides
+  them, along with their symlinks.
+- **Plymouth boot screen** adapted from Raye's GPL-3.0-or-later boot theme
+  (`raye-theme 1.0.30`) into the `raye-shade` theme. It shows the Raye Shade
+  lockup generated from the supplied no-background logo — **Raye Shade**,
+  **Cybersecurity Edition of Raye Linux** directly underneath and the
+  tagline **The cybersecurity edition of Raye Linux** — with the Raye Shade
+  cyan/blue palette preserved. Every `raye:*` protocol key, TPM unlock,
+  offline-update, recovery and handoff flow is kept. The add-on's
+  `raye-shade-plymouth` initramfs hook and boot scripts use the same layout
+  with `raye-shade-*` names and are installed at Plymouth alternative
+  priority 300 above Raye's own 200.
+- **GRUB boot menu** theme in `/usr/share/grub/themes/raye-shade`, copied to
+  `/boot/grub/themes/raye-shade`, and
+  `/etc/default/grub.d/70-raye-shade-theme.cfg`, which sets only
+  `GRUB_THEME=/boot/grub/themes/raye-shade/theme.txt` and
+  `GRUB_GFXMODE=auto`. It sorts after Raye's `50-raye.cfg`,
+  `50-raye-theme.cfg`, `62-raye-eac.cfg` and `63-raye-amdfix.cfg`, does not
+  override `GRUB_DISTRIBUTOR`, kernel command line or boot logic, and never
+  touches `/boot/grub/themes/raye`. The theme supplies `icons/raye.png`
+  (the class GRUB derives from Raye's `GRUB_DISTRIBUTOR="Raye Linux"`) and
+  `icons/os.png`, names Inter with GRUB's built-in Unifont fallback and
+  ships no `.pf2` font.
+- **SDDM sign-in theme** `raye-shade` in
+  `/usr/share/sddm/themes/raye-shade` with wallpaper, lockup, account and
+  password fields, session label, sign-in, restart and shut-down controls.
+  `/etc/sddm.conf.d/zz-raye-shade-branding.conf` selects it after Raye's
+  `sddm-raye.conf` and `sddm-theme-raye.conf`.
+- **Desktop assets**: hicolor icons `raye-shade-logo`, pixmap, Raye Shade
+  wallpapers in `/usr/share/wallpapers/Raye-Shade` (1080p and 4K) and the
+  SDDM preview.
+
+All add-on paths and identifiers use the unique `raye-shade-*` namespace;
+nothing collides with Raye theme files (`raye`, `grub-theme-raye`,
+`plymouth-theme-raye`, `sddm-theme-raye`). The package has an unversioned
+`Depends: raye-release` and no version pin, so official Raye base updates
+continue through Raye Update.
 
 ## Building and testing
 
-The package is a native Debian source package (`3.0 (native)`). Tests run
-from `debian/rules` and use synthetic roots plus stubbed system tools; they do
-not touch the build host:
+Native Debian source package (`3.0 (native)`). Tests run from
+`debian/rules` using synthetic roots and stubbed system tools; they never
+touch the build host:
 
 ```sh
 dpkg-buildpackage -b -us -uc
 ```
 
-The Plymouth layout tests adapt the official GPL-3.0-or-later Raye theme test
-interpreter (`tests/plyscript.py`) to `riftos.script`. Artwork is generated
-from the supplied no-background logo with the RiftOS palette preserved; see
-`debian/copyright` for attribution.
+The suite checks the asset set and palette, lockup centring, the official
+Raye 3.0 theme/protocol constraints (adapted official `plyscript.py` and
+layout tests), GRUB/SDDM configuration and ordering, the absence of any
+`raye-release` file ownership, diversion or modification, maintainer-script
+DPKG_ROOT behaviour and removal. Artwork is generated from the supplied
+no-background logo with `branding/generate.py`; see `debian/copyright` for
+attribution.
 
 ## Removal
 
-`apt remove raye-security-branding` removes the RiftOS theme, sign-in screen,
-icons, wallpapers and wording and restores Raye's original identity files and
-boot theme. Raye itself is not modified by this package.
+`apt remove raye-security-branding` removes the Raye Shade boot theme,
+sign-in theme, icons, wallpapers, GRUB theme copy and metadata, drops the
+Plymouth alternative and returns to Raye Linux's own theme. Raye base files
+and user settings are never touched.

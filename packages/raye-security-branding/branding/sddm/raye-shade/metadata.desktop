@@ -1,0 +1,23 @@
+[SddmGreeterTheme]
+Name=Raye Shade
+Name[fr]=Raye Shade
+Name[es]=Raye Shade
+Name[de]=Raye Shade
+Name[pt]=Raye Shade
+Name[it]=Raye Shade
+Description=Raye Shade Cybersecurity Edition sign-in screen
+Description[fr]=Écran de connexion de Raye Shade Édition Cybersécurité
+Description[es]=Pantalla de inicio de sesión de Raye Shade Edición Ciberseguridad
+Description[de]=Raye Shade-Anmeldebildschirm der Cybersecurity Edition
+Description[pt]=Tela de login do Raye Shade Cybersecurity Edition
+Description[it]=Schermata di accesso di Raye Shade Cybersecurity Edition
+Author=Raye Shade contributors
+License=GPL-3.0-or-later
+Type=sddm-theme
+Version=1.0
+Screenshot=preview.png
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=raye-shade
+Theme-API=2.0
+QtVersion=6

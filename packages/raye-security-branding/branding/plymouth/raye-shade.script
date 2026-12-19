@@ -1,17 +1,19 @@
-# RiftOS boot screen (RiftOS / Raye Linux Security).
+# Raye Shade boot screen (Cybersecurity Edition of Raye Linux).
 #
-# The RiftOS lockup in the middle of the screen and, under it, the progress
+# The Raye Shade lockup in the middle of the screen and, under it, the progress
 # ring. No text while the computer starts. Words only when there is
 # something to say: the disk password, shutting down, restarting, updates.
 #
-# riftos.script.in is the template: the initramfs hook (riftos-plymouth)
+# raye-shade.script.in is the template: the initramfs hook (raye-shade-plymouth)
 # puts the words of strings-en or strings-fr in place of the keys between
-# at signs and writes riftos.script. Change the words there, not in
-# riftos.script.
+# at signs and writes raye-shade.script. Change the words there, not in
+# raye-shade.script.
 #
 # The block layout, the progress ring, the password field, the update words
 # and the raye:* boot protocol are adapted from Raye Linux's GPL-3.0-or-later
-# boot theme so the rest of Raye's boot chain keeps working unchanged.
+# boot theme (raye-theme 1.0.30) so the rest of Raye's boot chain keeps
+# working unchanged. The upstream animated lockup block is replaced by the
+# Raye Shade lockup while the ring is kept on as the loading indicator.
 #
 # Everything a function keeps has to live in global.*: a plain variable
 # set in a function is local to it, and a sprite goes away with it.
@@ -29,7 +31,7 @@ T_HIDE = "Press F2 to hide the password";
 T_CAPS = "Caps Lock is on";
 T_KEYBOARD = "";
 T_TPM = "This PC's security settings changed";
-T_TPM_1 = "Type the disk password or the recovery key to start RiftOS.";
+T_TPM_1 = "Type the disk password or the recovery key to start Raye Shade.";
 T_TPM_2 = "It works again on its own after the next update.";
 T_SHUTDOWN = "Shutting down";
 T_REBOOT = "Restarting";
@@ -44,31 +46,31 @@ T_GO_BACK_FAILED = "Couldn't go back to that restore point. Starting as usual.";
 T_FIRMWARE = "Installing firmware";
 T_FIRMWARE_NOTE = "Don't turn off your PC. This can take a few minutes.";
 T_FIRMWARE_OF = "of";
-T_UPGRADE_A = "Upgrading RiftOS  ";
+T_UPGRADE_A = "Upgrading Raye Shade  ";
 T_UPGRADE_B = "%";
 T_REMOVE_USB = "You can take out the USB stick now";
 T_FSCK_A = "Scanning and repairing drive (";
 T_FSCK_B = ")";
 
-T_KERNEL_TITLE = "RiftOS: one last step, the RiftOS kernel";
+T_KERNEL_TITLE = "Raye Shade: one last step, the Raye Shade kernel";
 T_KERNEL_LABEL = "Your code:";
 T_KERNEL_INTRO = "After the restart, a blue screen shows for 10 seconds:";
 T_KERNEL_STEP1 = "1. Press any key.";
 T_KERNEL_STEP2 = "2. Choose \"Enroll MOK\", then \"Continue\", then \"Yes\".";
 T_KERNEL_STEP3 = "3. Type the code above and press Enter.";
 T_KERNEL_STEP4 = "4. Choose \"Reboot\".";
-T_KERNEL_MISSED = "If you miss it, nothing breaks: RiftOS starts as usual.";
+T_KERNEL_MISSED = "If you miss it, nothing breaks: Raye Shade starts as usual.";
 T_KERNEL_RESTART = "Press any key to restart now.";
-T_KERNEL_WAIT_A = "Without a key, RiftOS goes on in ";
+T_KERNEL_WAIT_A = "Without a key, Raye Shade goes on in ";
 T_KERNEL_WAIT_B = " minutes and asks again at the next start.";
-T_KERNEL_INSTALLED = "RiftOS: switching to the RiftOS kernel.";
+T_KERNEL_INSTALLED = "Raye Shade: switching to the Raye Shade kernel.";
 T_KERNEL_RESTARTING = "Restarting...";
 
 # ---- look (theme tokens) ----
 FONT_TITLE = "Inter Semi-Bold 20px";
 FONT_LARGE = "Inter 18px";
 FONT_BODY = "Inter 14px";
-# text #f0f6ff, secondary #a8b8d2, error #ff6b8a (RiftOS cyan/blue palette)
+# text #f0f6ff, secondary #a8b8d2, error #ff6b8a (Raye Shade cyan/blue palette)
 fun text(str, font, kind) {
     if (kind == "secondary") return Image.Text(str, 0.659, 0.722, 0.824, 1, font);
     if (kind == "error") return Image.Text(str, 1.0, 0.420, 0.541, 1, font);
@@ -86,7 +88,7 @@ if (Plymouth.SetRefreshRate) {
 # moves of the lockup and the field take 250 ms
 MOVE = Math.Int(FPS / 4 + 0.5);
 
-# the night of the RiftOS background (#050b16), under the picture in case it does not load
+# the night of the Raye Shade background (#050b16), under the picture in case it does not load
 Window.SetBackgroundTopColor(0.020, 0.043, 0.086);
 Window.SetBackgroundBottomColor(0.020, 0.043, 0.086);
 
@@ -166,7 +168,7 @@ global.top_from = 0;
 global.top_to = 0;
 global.top_t = MOVE;
 
-# ---- the RiftOS lockup ----
+# ---- the Raye Shade lockup ----
 # The supplied no-background logo, edition name and tagline are one picture
 # (assets/plymouth/lockup.png, 1100 x 760). It sits in the middle of every
 # screen, above the background and below the ring and words.
@@ -617,7 +619,7 @@ Plymouth.SetHideMessageFunction(hide_message);
 Plymouth.SetUpdateStatusFunction(quiet);
 
 # ---- disk password ----
-# Drawn like a disk recovery screen, the RiftOS way: the lockup moves
+# Drawn like a disk recovery screen, the Raye Shade way: the lockup moves
 # up, a title, the field with bullets, the keyboard layout and the
 # recovery key hint. A wrong password shakes the field and says so.
 FIELD = Image("field.png");

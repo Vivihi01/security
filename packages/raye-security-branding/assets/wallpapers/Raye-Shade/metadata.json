@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Raye Shade contributors"
+            }
+        ],
+        "Id": "Raye-Shade",
+        "License": "GPL-3.0-or-later",
+        "Name": "Raye Shade",
+        "Name[fr]": "Raye Shade",
+        "Description": "Cybersecurity Edition of Raye Linux"
+    }
+}

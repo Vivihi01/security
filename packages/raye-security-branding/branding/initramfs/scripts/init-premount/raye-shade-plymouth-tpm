@@ -1,17 +1,17 @@
 #!/bin/sh
-# Tells the RiftOS boot screen when the TPM did not open the disk (see the
-# riftos-plymouth initramfs hook): the password still asked for 2 s after
+# Tells the Raye Shade boot screen when the TPM did not open the disk (see the
+# raye-shade-plymouth initramfs hook): the password still asked for 2 s after
 # an unseal ended means the chip said no.
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "$1" in
 prereqs) prereqs; exit 0 ;;
 esac
-proc=${RIFTOS_PROC:-/proc}
-tick=${RIFTOS_TICK:-0.2}
+proc=${RAYE_SHADE_PROC:-/proc}
+tick=${RAYE_SHADE_TICK:-0.2}
 # 2 s and 3 min, in ticks
-patience=${RIFTOS_PATIENCE:-10}
-ticks=${RIFTOS_TICKS:-900}
+patience=${RAYE_SHADE_PATIENCE:-10}
+ticks=${RAYE_SHADE_TICKS:-900}
 
 # by process name: read is built in, so a tick forks nothing
 running() {
@@ -57,5 +57,5 @@ watch() {
 watch < /dev/null > /dev/null 2>&1 &
 # init-bottom stops it: past the initramfs a plymouth run by anything
 # else would look like the password still asked
-echo $! > /run/riftos-plymouth-tpm.pid
+echo $! > /run/raye-shade-plymouth-tpm.pid
 exit 0

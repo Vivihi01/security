@@ -1,4 +1,4 @@
-# Words of the RiftOS boot screen, Italian.
+# Words of the Raye Shade boot screen, Italian.
 # key=text. A {name} part is filled in when the screen is drawn.
 password_title=Immetti la password di questo disco
 recovery_hint=L'hai dimenticata? Digita la chiave di ripristino, trattini compresi.
@@ -10,7 +10,7 @@ hide_password=Premi F2 per nascondere la password
 caps_lock=BLOC MAIUSC è attivo
 keyboard=Tastiera: {layout}
 tpm_title=Le impostazioni di sicurezza di questo PC sono cambiate
-tpm_line1=Digita la password del disco o la chiave di ripristino per avviare RiftOS.
+tpm_line1=Digita la password del disco o la chiave di ripristino per avviare Raye Shade.
 tpm_line2=Tornerà a funzionare da solo dopo il prossimo aggiornamento.
 shutdown=Arresto in corso
 reboot=Riavvio in corso
@@ -24,19 +24,19 @@ go_back_failed=Impossibile tornare a quel punto di ripristino. Avvio normale.
 firmware=Installazione del firmware
 firmware_note=Non spegnere il PC. Potrebbero volerci alcuni minuti.
 firmware_of=di
-upgrade=Aggiornamento di RiftOS  {n}%
+upgrade=Aggiornamento di Raye Shade  {n}%
 remove_usb=Ora puoi rimuovere la chiavetta USB
 fsck=Analisi e riparazione dell'unità ({label})
 
-kernel_title=RiftOS: un ultimo passaggio, il kernel di RiftOS
+kernel_title=Raye Shade: un ultimo passaggio, il kernel di Raye Shade
 kernel_label=Il tuo codice:
 kernel_intro=Dopo il riavvio, viene mostrata una schermata blu per 10 secondi:
 kernel_step1=1. Premi un tasto qualsiasi.
 kernel_step2=2. Scegli "Enroll MOK", poi "Continue", poi "Yes".
 kernel_step3=3. Digita il codice qui sopra e premi Invio.
 kernel_step4=4. Scegli "Reboot".
-kernel_missed=Se lo perdi, non si rompe nulla: RiftOS si avvia come al solito.
+kernel_missed=Se lo perdi, non si rompe nulla: Raye Shade si avvia come al solito.
 kernel_restart=Premi un tasto qualsiasi per riavviare ora.
-kernel_wait=Senza tasto, RiftOS prosegue tra {minutes} minuti e lo chiede di nuovo al prossimo avvio.
-kernel_installed=RiftOS: passaggio al kernel di RiftOS.
+kernel_wait=Senza tasto, Raye Shade prosegue tra {minutes} minuti e lo chiede di nuovo al prossimo avvio.
+kernel_installed=Raye Shade: passaggio al kernel di Raye Shade.
 kernel_restarting=Riavvio in corso...

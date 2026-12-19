@@ -1,9 +1,9 @@
-# RiftOS boot menu (RiftOS / Raye Linux Security).
+# Raye Shade boot menu (Cybersecurity Edition of Raye Linux).
 #
 # Only shown when another system is on the computer. Under Secure Boot
 # GRUB loads no font from disk, only the Unifont built into it: entry
 # titles fall back to Unifont and everything else is a picture from the
-# RiftOS artwork. The theme names Inter so it picks the font up when the
+# Raye Shade artwork. The theme names Inter so it picks the font up when the
 # system has loaded it, and stays readable when it has not.
 #
 # The block hangs off the middle of the screen: pictures do not scale.
@@ -25,7 +25,7 @@ terminal-border: "0"
     file = "logo.png"
 }
 
-# RiftOS entries get the RiftOS mark, other systems a screen (icons/os.png);
+# Raye Shade entries get the Raye Shade mark, other systems a screen (icons/os.png);
 # Advanced options and the firmware entry have no class, so no icon.
 # Wide enough for "..., with Linux 7.0.0-14-generic (recovery mode)" in
 # French and in Inter.

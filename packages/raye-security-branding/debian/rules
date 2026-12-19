@@ -5,15 +5,6 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 %:
 	dh $@
 
-# The five identity files are generated from the built-in Raye baseline;
-# at install time postinst/triggers/apt refresh them from raye-release's
-# .raye originals. The package build needs neither the Raye packages nor
-# the network.
-override_dh_install:
-	dh_install
-	python3 branding/riftos-release.py write-defaults \
-		--root debian/raye-security-branding --quiet
-
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	python3 -m pytest -q -p no:cacheprovider tests

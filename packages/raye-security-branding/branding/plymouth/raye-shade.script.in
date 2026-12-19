@@ -1,17 +1,19 @@
-# RiftOS boot screen (RiftOS / Raye Linux Security).
+# Raye Shade boot screen (Cybersecurity Edition of Raye Linux).
 #
-# The RiftOS lockup in the middle of the screen and, under it, the progress
+# The Raye Shade lockup in the middle of the screen and, under it, the progress
 # ring. No text while the computer starts. Words only when there is
 # something to say: the disk password, shutting down, restarting, updates.
 #
-# riftos.script.in is the template: the initramfs hook (riftos-plymouth)
+# raye-shade.script.in is the template: the initramfs hook (raye-shade-plymouth)
 # puts the words of strings-en or strings-fr in place of the keys between
-# at signs and writes riftos.script. Change the words there, not in
-# riftos.script.
+# at signs and writes raye-shade.script. Change the words there, not in
+# raye-shade.script.
 #
 # The block layout, the progress ring, the password field, the update words
 # and the raye:* boot protocol are adapted from Raye Linux's GPL-3.0-or-later
-# boot theme so the rest of Raye's boot chain keeps working unchanged.
+# boot theme (raye-theme 1.0.30) so the rest of Raye's boot chain keeps
+# working unchanged. The upstream animated lockup block is replaced by the
+# Raye Shade lockup while the ring is kept on as the loading indicator.
 #
 # Everything a function keeps has to live in global.*: a plain variable
 # set in a function is local to it, and a sprite goes away with it.
@@ -68,7 +70,7 @@ T_KERNEL_RESTARTING = "@kernel_restarting@";
 FONT_TITLE = "Inter Semi-Bold 20px";
 FONT_LARGE = "Inter 18px";
 FONT_BODY = "Inter 14px";
-# text #f0f6ff, secondary #a8b8d2, error #ff6b8a (RiftOS cyan/blue palette)
+# text #f0f6ff, secondary #a8b8d2, error #ff6b8a (Raye Shade cyan/blue palette)
 fun text(str, font, kind) {
     if (kind == "secondary") return Image.Text(str, 0.659, 0.722, 0.824, 1, font);
     if (kind == "error") return Image.Text(str, 1.0, 0.420, 0.541, 1, font);
@@ -86,7 +88,7 @@ if (Plymouth.SetRefreshRate) {
 # moves of the lockup and the field take 250 ms
 MOVE = Math.Int(FPS / 4 + 0.5);
 
-# the night of the RiftOS background (#050b16), under the picture in case it does not load
+# the night of the Raye Shade background (#050b16), under the picture in case it does not load
 Window.SetBackgroundTopColor(0.020, 0.043, 0.086);
 Window.SetBackgroundBottomColor(0.020, 0.043, 0.086);
 
@@ -166,7 +168,7 @@ global.top_from = 0;
 global.top_to = 0;
 global.top_t = MOVE;
 
-# ---- the RiftOS lockup ----
+# ---- the Raye Shade lockup ----
 # The supplied no-background logo, edition name and tagline are one picture
 # (assets/plymouth/lockup.png, 1100 x 760). It sits in the middle of every
 # screen, above the background and below the ring and words.
@@ -617,7 +619,7 @@ Plymouth.SetHideMessageFunction(hide_message);
 Plymouth.SetUpdateStatusFunction(quiet);
 
 # ---- disk password ----
-# Drawn like a disk recovery screen, the RiftOS way: the lockup moves
+# Drawn like a disk recovery screen, the Raye Shade way: the lockup moves
 # up, a title, the field with bullets, the keyboard layout and the
 # recovery key hint. A wrong password shakes the field and says so.
 FIELD = Image("field.png");

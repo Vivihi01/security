@@ -19,16 +19,20 @@ Depends: fonts-inter,
          grub-common,
          plymouth,
          plymouth-label,
-         python3,
          qml6-module-qtquick,
+         raye-release,
          sddm,
          ${misc:Depends}
-Description: RiftOS / Raye Linux Security branding
- The RiftOS identity for the cybersecurity edition of Raye Linux: the
- supplied no-background logo as Plymouth boot screen, GRUB boot menu, SDDM
- sign-in screen, desktop icons, wallpapers and os-release wording.
+Description: Raye Shade branding for Raye Linux
+ The Raye Shade add-on identity for the official Raye Linux 3.0 base: the
+ supplied no-background logo as the Raye Shade Plymouth boot screen, GRUB
+ boot menu, SDDM sign-in screen, desktop icons, wallpapers and add-on
+ edition metadata.
  .
- It keeps Raye's technical identity (ID=raye, raye-* packages, Raye
- Update, boot chain and encryption) and stays removable: the boot theme,
- sign-in theme, icons and wallpapers are RiftOS's own files, and removing
- the package restores Raye's original identity files and boot screen.
+ Raye Shade is the Cybersecurity Edition of Raye Linux. Raye Linux remains
+ the only underlying OS and keeps its official identity files: this package
+ never modifies or diverts raye-release's os-release, lsb-release, issue,
+ issue.net or motd files. It only installs its own raye-shade-* themes,
+ assets and metadata, uses unversioned base dependencies so official Raye
+ stable updates continue normally through Raye Update, and can be removed
+ to return to the stock Raye look.

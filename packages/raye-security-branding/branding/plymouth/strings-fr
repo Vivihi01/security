@@ -1,4 +1,4 @@
-# Words of the RiftOS boot screen, French.
+# Words of the Raye Shade boot screen, French.
 # key=text. A {name} part is filled in when the screen is drawn.
 password_title=Entrez le mot de passe de ce disque
 recovery_hint=Vous l'avez oublié ? Tapez plutôt votre clé de récupération, tirets compris.
@@ -10,7 +10,7 @@ hide_password=Appuyez sur F2 pour masquer le mot de passe
 caps_lock=Verr. Maj. activé
 keyboard=Clavier : {layout}
 tpm_title=Les paramètres de sécurité de ce PC ont changé
-tpm_line1=Tapez le mot de passe du disque ou la clé de récupération pour démarrer RiftOS.
+tpm_line1=Tapez le mot de passe du disque ou la clé de récupération pour démarrer Raye Shade.
 tpm_line2=Tout refonctionne seul après la prochaine mise à jour.
 shutdown=Arrêt en cours
 reboot=Redémarrage en cours
@@ -24,19 +24,19 @@ go_back_failed=Impossible de revenir à ce point de restauration. Démarrage nor
 firmware=Installation du micrologiciel
 firmware_note=N'éteignez pas votre PC. Cela peut prendre quelques minutes.
 firmware_of=sur
-upgrade=Mise à niveau de RiftOS  {n} %
+upgrade=Mise à niveau de Raye Shade  {n} %
 remove_usb=Vous pouvez retirer la clé USB maintenant
 fsck=Analyse et réparation du lecteur ({label})
 
-kernel_title=RiftOS : une dernière étape, le noyau RiftOS
+kernel_title=Raye Shade : une dernière étape, le noyau Raye Shade
 kernel_label=Votre code :
 kernel_intro=Après le redémarrage, un écran bleu s'affiche 10 secondes :
 kernel_step1=1. Appuyez sur une touche.
 kernel_step2=2. Choisissez « Enroll MOK », puis « Continue », puis « Yes ».
 kernel_step3=3. Tapez le code ci-dessus et appuyez sur Entrée.
 kernel_step4=4. Choisissez « Reboot ».
-kernel_missed=Si vous le manquez, rien ne casse : RiftOS démarre normalement.
+kernel_missed=Si vous le manquez, rien ne casse : Raye Shade démarre normalement.
 kernel_restart=Appuyez sur une touche pour redémarrer maintenant.
-kernel_wait=Sans touche, RiftOS continue dans {minutes} minutes et vous le redemandera au prochain démarrage.
-kernel_installed=RiftOS : passage au noyau RiftOS.
+kernel_wait=Sans touche, Raye Shade continue dans {minutes} minutes et vous le redemandera au prochain démarrage.
+kernel_installed=Raye Shade : passage au noyau Raye Shade.
 kernel_restarting=Redémarrage...

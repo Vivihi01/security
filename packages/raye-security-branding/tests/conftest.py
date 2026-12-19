@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Shared helpers for the raye-security-branding tests."""
-import importlib.util
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,22 +10,48 @@ PKG = Path(__file__).resolve().parents[1]
 DEBIAN = PKG / "debian"
 BRANDING = PKG / "branding"
 ASSETS = PKG / "assets"
-TEST_TARGETS = (
+
+# Files owned by raye-release, which this add-on must never ship or touch.
+RAYE_RELEASE_PATHS = (
     "/usr/lib/raye/os-release",
     "/usr/lib/raye/lsb-release",
     "/usr/lib/raye/issue",
     "/usr/lib/raye/issue.net",
     "/usr/lib/raye/motd/10-help-text",
 )
-
-
-@pytest.fixture(scope="session")
-def helper():
-    spec = importlib.util.spec_from_file_location(
-        "riftos_release", BRANDING / "riftos-release.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+RAYE_RELEASE_SYMLINKS = (
+    "/usr/lib/os-release",
+    "/etc/lsb-release",
+    "/etc/issue",
+    "/etc/issue.net",
+    "/etc/update-motd.d/10-help-text",
+)
+RAYE_RELEASE_CONTENT = {
+    "/usr/lib/raye/os-release": """\
+PRETTY_NAME="Raye Linux 3.0"
+NAME="Raye Linux"
+VERSION_ID="3.0"
+VERSION="3.0"
+VERSION_CODENAME=resolute
+ID=raye
+ID_LIKE="ubuntu debian"
+HOME_URL="https://github.com/Raye-Linux"
+SUPPORT_URL="https://github.com/Raye-Linux/handbook"
+BUG_REPORT_URL="https://github.com/Raye-Linux/releases/issues"
+LOGO=raye-eye
+UBUNTU_CODENAME=resolute
+""",
+    "/usr/lib/raye/lsb-release": """\
+DISTRIB_ID=Raye
+DISTRIB_RELEASE=3.0
+DISTRIB_CODENAME=resolute
+DISTRIB_DESCRIPTION="Raye Linux 3.0"
+""",
+    "/usr/lib/raye/issue": "Raye Linux 3.0 \\n \\l\n\n",
+    "/usr/lib/raye/issue.net": "Raye Linux 3.0\n",
+    "/usr/lib/raye/motd/10-help-text":
+        "#!/bin/sh\nprintf '\\n * Help / Aide : https://github.com/Raye-Linux/handbook\\n'\n",
+}
 
 
 def run_script(name, action, root, extra_env=None, check=True):
@@ -64,11 +89,21 @@ def write_root(root, path, content, mode=0o644):
     return target
 
 
-def diversions(root):
-    out = subprocess.run(
-        ["dpkg-divert", "--root", str(root), "--list"],
-        capture_output=True, text=True, check=True).stdout
-    return [line for line in out.splitlines() if line.strip()]
+def seed_raye_release(root):
+    """Real raye-release files and symlinks as the official base ships them."""
+    for path, content in RAYE_RELEASE_CONTENT.items():
+        write_root(root, path, content, 0o755 if path.endswith("10-help-text") else 0o644)
+    links = {
+        "/usr/lib/os-release": "raye/os-release",
+        "/etc/lsb-release": "../usr/lib/raye/lsb-release",
+        "/etc/issue": "../usr/lib/raye/issue",
+        "/etc/issue.net": "../usr/lib/raye/issue.net",
+        "/etc/update-motd.d/10-help-text": "../../usr/lib/raye/motd/10-help-text",
+    }
+    for path, target in links.items():
+        link = Path(root) / path.lstrip("/")
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
 
 
 def runtime_theme(dest):
@@ -86,10 +121,10 @@ def render_script(tmp_path, lang, kb=""):
     root = tmp_path / f"render-{lang}-{kb or 'none'}"
     themes = root / "usr/share/plymouth/themes"
     themes.mkdir(parents=True, exist_ok=True)
-    theme = runtime_theme(themes / "riftos")
+    theme = runtime_theme(themes / "raye-shade")
     result = subprocess.run(
-        ["sh", str(BRANDING / "initramfs" / "riftos-plymouth"),
+        ["sh", str(BRANDING / "initramfs" / "raye-shade-plymouth"),
          "render", lang, kb],
-        env={"PATH": "/usr/bin:/bin", "RIFTOS_PLYMOUTH_ROOT": str(root)},
+        env={"PATH": "/usr/bin:/bin", "RAYE_SHADE_PLYMOUTH_ROOT": str(root)},
         capture_output=True, text=True)
     return result, theme

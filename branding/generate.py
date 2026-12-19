@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the RiftOS / Raye Linux Security branding pictures.
+"""Generate the Raye Shade branding pictures.
+
+Raye Shade is the Cybersecurity Edition of Raye Linux.
 
 The master mark is the supplied no-background logo, `rayelinixde.png`.
 The output is committed under packages/raye-security-branding/assets/ so a
@@ -27,7 +29,7 @@ SRC = HERE / "rayelinixde.png"
 ASSETS = REPO / "packages" / "raye-security-branding" / "assets"
 FONT_DIR = Path("/usr/share/fonts/opentype/inter")
 
-# RiftOS cyan/blue palette, derived for the Security edition only.
+# Raye Shade cyan/blue palette, derived from the supplied master logo only.
 INK = (240, 246, 255)
 SUBTLE = (168, 184, 210)
 CYAN = (103, 211, 255)
@@ -178,24 +180,46 @@ def draw_centered(draw: ImageDraw.ImageDraw, text: str, fnt: ImageFont.FreeTypeF
     draw.text((x, y - bbox[1]), text, font=fnt, fill=fill)
 
 
+def fitted_font(name: str, size: int, text: str, max_width: int) -> ImageFont.FreeTypeFont:
+    """Largest size no bigger than `size` whose line fits in max_width."""
+    probe = Image.new("L", (1, 1))
+    draw = ImageDraw.Draw(probe)
+    while size > 16:
+        fnt = font(name, size)
+        bbox = draw.textbbox((0, 0), text, font=fnt)
+        if bbox[2] - bbox[0] <= max_width:
+            return fnt
+        size -= 2
+    return font(name, size)
+
+
 def make_lockup(mark: Image.Image) -> Image.Image:
     W, H = LOCKUP_W, LOCKUP_H
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     m = mark.resize((LOCKUP_MARK, LOCKUP_MARK), Image.LANCZOS)
     img.alpha_composite(m, ((W - LOCKUP_MARK) // 2, 0))
     d = ImageDraw.Draw(img)
-    f_brand = font("Inter-Bold.otf", 156)
-    f_sub = font("Inter-SemiBold.otf", 50)
-    f_tag = font("Inter-Regular.otf", 30)
-    draw_centered(d, "RiftOS", f_brand, 314, INK + (255,), W)
-    draw_centered(d, "Cybersecurity Edition", f_sub, 488, CYAN + (255,), W, spacing=2)
-    draw_centered(d, "The cybersecurity edition of Raye Linux", f_tag, 584, SUBTLE + (255,), W)
+    brand = "Raye Shade"
+    edition = "Cybersecurity Edition of Raye Linux"
+    tagline = "The cybersecurity edition of Raye Linux"
+    f_brand = fitted_font("Inter-Bold.otf", 150, brand, W - 100)
+    f_sub = fitted_font("Inter-SemiBold.otf", 44, edition, W - 120)
+    f_tag = fitted_font("Inter-Regular.otf", 28, tagline, W - 140)
+    draw_centered(d, brand, f_brand, 304, INK + (255,), W)
+    draw_centered(d, edition, f_sub, 482, CYAN + (255,), W, spacing=1)
+    draw_centered(d, tagline, f_tag, 564, SUBTLE + (255,), W)
     # centre the visible lockup in its canvas: Plymouth and SDDM centre
     # the picture itself, and a lopsided transparent margin would put the
     # wordmark off the middle of the screen.
     content = img.crop(img.getchannel("A").getbbox())
+    # Fill the 1100x760 canvas as far as the aspect ratio allows: the
+    # Plymouth layout centres the picture's full height, so large empty
+    # transparent margins would make the visible lockup sit off-centre.
+    scale = min(W / content.width, H / content.height)
+    resized = content.resize((round(content.width * scale),
+                              round(content.height * scale)), Image.LANCZOS)
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    out.alpha_composite(content, ((W - content.width) // 2, (H - content.height) // 2))
+    out.alpha_composite(resized, ((W - resized.width) // 2, (H - resized.height) // 2))
     return out
 
 
@@ -402,11 +426,13 @@ def field_picture() -> Image.Image:
 
 # ---- GRUB menu pieces ----
 def grub_assets(mark: Image.Image, background: Image.Image) -> None:
-    out = ensure(ASSETS / "grub" / "riftos")
+    out = ensure(ASSETS / "grub" / "raye-shade")
     background.save(out / "background.png", optimize=True)
     mark.resize((220, 220), Image.LANCZOS).save(out / "logo.png", optimize=True)
     os.makedirs(out / "icons", exist_ok=True)
-    mark.resize((32, 32), Image.LANCZOS).save(out / "icons" / "riftos.png", optimize=True)
+    # The official GRUB_DISTRIBUTOR is "Raye Linux", so GRUB's class for
+    # Raye entries is "raye"; the Shade mark takes that icon slot.
+    mark.resize((32, 32), Image.LANCZOS).save(out / "icons" / "raye.png", optimize=True)
     # A small generic disk/system icon for other operating systems.
     os_icon = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
     d = ImageDraw.Draw(os_icon)
@@ -450,8 +476,8 @@ def grub_assets(mark: Image.Image, background: Image.Image) -> None:
 
 
 def make_preview(mark: Image.Image, lockup: Image.Image, background: Image.Image) -> None:
-    # SDDM preview: the wallpaper with the RiftOS lockup in the middle.
-    out = ensure(ASSETS / "sddm" / "riftos")
+    # SDDM preview: the wallpaper with the Raye Shade lockup in the middle.
+    out = ensure(ASSETS / "sddm" / "raye-shade")
     prev = background.copy().convert("RGBA")
     lw = round(prev.width * 0.43)
     lk = lockup.resize((lw, round(lockup.height * lw / lockup.width)), Image.LANCZOS)
@@ -460,15 +486,16 @@ def make_preview(mark: Image.Image, lockup: Image.Image, background: Image.Image
 
 
 def write_wallpaper_metadata() -> None:
-    out = ensure(ASSETS / "wallpapers" / "RiftOS" / "contents" / "images")
-    (ASSETS / "wallpapers" / "RiftOS" / "metadata.json").write_text(
+    out = ensure(ASSETS / "wallpapers" / "Raye-Shade" / "contents" / "images")
+    (ASSETS / "wallpapers" / "Raye-Shade" / "metadata.json").write_text(
         json.dumps({
             "KPlugin": {
-                "Authors": [{"Name": "RiftOS / Raye Linux Security"}],
-                "Id": "RiftOS",
+                "Authors": [{"Name": "Raye Shade contributors"}],
+                "Id": "Raye-Shade",
                 "License": "GPL-3.0-or-later",
-                "Name": "RiftOS Cybersecurity Edition",
-                "Name[fr]": "RiftOS Édition Cybersécurité",
+                "Name": "Raye Shade",
+                "Name[fr]": "Raye Shade",
+                "Description": "Cybersecurity Edition of Raye Linux",
             }
         }, indent=4, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -478,21 +505,21 @@ def write_wallpaper_metadata() -> None:
 def main() -> None:
     if not SRC.exists():
         raise SystemExit(f"missing master logo: {SRC}")
-    for sub in ("logo", "pixmaps", "plymouth", "grub/riftos", "sddm/riftos",
-                "wallpapers/RiftOS/contents/images"):
+    for sub in ("logo", "pixmaps", "plymouth", "grub/raye-shade", "sddm/raye-shade",
+                "wallpapers/Raye-Shade/contents/images"):
         ensure(ASSETS / sub)
     mark = clean_logo()
     mark_1024 = mark.resize((1024, 1024), Image.LANCZOS)
-    mark_1024.save(ASSETS / "logo" / "riftos-mark.png", optimize=True)
+    mark_1024.save(ASSETS / "logo" / "raye-shade-mark.png", optimize=True)
     lockup = make_lockup(mark)
-    lockup.save(ASSETS / "logo" / "riftos-lockup.png", optimize=True)
+    lockup.save(ASSETS / "logo" / "raye-shade-lockup.png", optimize=True)
     lockup.save(ASSETS / "plymouth" / "lockup.png", optimize=True)
-    mark_1024.save(ASSETS / "sddm" / "riftos" / "logo.png", optimize=True)
+    mark_1024.save(ASSETS / "sddm" / "raye-shade" / "logo.png", optimize=True)
 
     for size in ICON_SIZES:
         d = ensure(ASSETS / "icons" / f"{size}x{size}" / "apps")
-        rounded_icon(mark, size).save(d / "riftos-logo.png", optimize=True)
-    rounded_icon(mark, 256).save(ASSETS / "pixmaps" / "riftos-logo.png", optimize=True)
+        rounded_icon(mark, size).save(d / "raye-shade-logo.png", optimize=True)
+    rounded_icon(mark, 256).save(ASSETS / "pixmaps" / "raye-shade-logo.png", optimize=True)
 
     # Plymouth pictures.
     boot_bg = boot_background_small()
@@ -516,7 +543,7 @@ def main() -> None:
             m.putalpha(m.getchannel("A").point(lambda v: round(v * 0.16)))
             img.alpha_composite(m, ((W - side) // 2, round(H * 0.5 - side / 2)))
             wp = img.convert("RGB")
-        out = ASSETS / "wallpapers" / "RiftOS" / "contents" / "images"
+        out = ASSETS / "wallpapers" / "Raye-Shade" / "contents" / "images"
         wp.save(out / f"{W}x{H}.png", optimize=True)
     write_wallpaper_metadata()
     make_preview(mark, lockup, clean_1080.resize((480, 270), Image.LANCZOS))

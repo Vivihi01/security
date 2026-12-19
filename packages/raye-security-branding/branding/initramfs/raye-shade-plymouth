@@ -1,7 +1,7 @@
 #!/bin/sh
-# RiftOS boot screen in the initramfs. The plymouth hook copies the theme
+# Raye Shade boot screen in the initramfs. The plymouth hook copies the theme
 # first; this one then:
-#   - writes riftos.script from riftos.script.in with the words of the system
+#   - writes raye-shade.script from raye-shade.script.in with the words of the system
 #     language (strings-en, strings-fr, strings-es, strings-de,
 #     strings-pt for Brazilian Portuguese, strings-it) and the keyboard layout line,
 #   - copies Inter, so the script draws real text,
@@ -11,9 +11,9 @@
 #   - adds a boot script that copies the theme to /run, where plymouthd
 #     looks first: the shutdown screen then speaks the same language.
 #
-#   riftos-plymouth render <en|fr|es|de|pt|it> [keyboard name]
+#   raye-shade-plymouth render <en|fr|es|de|pt|it> [keyboard name]
 # prints the script for one language (the English one is shipped as the
-# fallback riftos.script; the tests use it too).
+# fallback raye-shade.script; the tests use it too).
 PREREQ="plymouth"
 prereqs() { echo "$PREREQ"; }
 case "$1" in
@@ -21,8 +21,8 @@ prereqs) prereqs; exit 0 ;;
 esac
 
 # the tests point this at a fake system
-root="${RIFTOS_PLYMOUTH_ROOT:-}"
-theme=/usr/share/plymouth/themes/riftos
+root="${RAYE_SHADE_PLYMOUTH_ROOT:-}"
+theme=/usr/share/plymouth/themes/raye-shade
 src="$root$theme"
 inter="$root/usr/share/fonts/opentype/inter"
 
@@ -34,8 +34,8 @@ render() {
     esac
     [ -r "$strings" ] || strings="$src/strings-en"
     # through the environment: awk -v would read backslashes as escapes
-    RIFTOS_KB="$2" awk '
-    BEGIN { kb = ENVIRON["RIFTOS_KB"] }
+    RAYE_SHADE_KB="$2" awk '
+    BEGIN { kb = ENVIRON["RAYE_SHADE_KB"] }
     function esc(v,    i, c, o) {
         o = ""
         for (i = 1; i <= length(v); i++) {
@@ -74,14 +74,14 @@ render() {
         while (match(line, /@[a-z0-9_]+@/)) {
             k = substr(line, RSTART + 1, RLENGTH - 2)
             v = value(k)
-            if (v == "\001") { print "riftos-plymouth: no text for " k > "/dev/stderr"; bad = 1; v = "" }
+            if (v == "\001") { print "raye-shade-plymouth: no text for " k > "/dev/stderr"; bad = 1; v = "" }
             out = out substr(line, 1, RSTART - 1) esc(v)
             line = substr(line, RSTART + RLENGTH)
         }
         print out line
     }
     END { exit bad }
-    ' "$strings" "$src/riftos.script.in"
+    ' "$strings" "$src/raye-shade.script.in"
 }
 
 if [ "$1" = render ]; then
@@ -95,8 +95,8 @@ dest="${DESTDIR}${theme}"
 # this package under /usr/share/initramfs-tools/scripts, because
 # mkinitramfs orders a boot script by reading that copy and silently leaves
 # out one a hook only wrote into the initramfs.
-boot_scripts="init-premount/riftos-plymouth-tpm init-bottom/riftos-plymouth"
-if ! [ -r "$dest/riftos.plymouth" ] || ! [ -r "$src/riftos.script.in" ]; then
+boot_scripts="init-premount/raye-shade-plymouth-tpm init-bottom/raye-shade-plymouth"
+if ! [ -r "$dest/raye-shade.plymouth" ] || ! [ -r "$src/raye-shade.script.in" ]; then
     for s in $boot_scripts; do rm -f "${DESTDIR}/scripts/$s"; done
     exit 0
 fi
@@ -144,12 +144,12 @@ if [ -r "$root/etc/default/keyboard" ] && [ -r "$root/usr/share/X11/xkb/rules/ev
 fi
 
 # a failed render keeps the English script the plymouth hook copied
-if render "$lang" "$kbname" > "$dest/riftos.script.new"; then
-    mv "$dest/riftos.script.new" "$dest/riftos.script"
+if render "$lang" "$kbname" > "$dest/raye-shade.script.new"; then
+    mv "$dest/raye-shade.script.new" "$dest/raye-shade.script"
 else
-    rm -f "$dest/riftos.script.new"
+    rm -f "$dest/raye-shade.script.new"
 fi
-rm -f "$dest/riftos.script.in" "$dest"/strings-*
+rm -f "$dest/raye-shade.script.in" "$dest"/strings-*
 
 # Inter for Image.Text; the plymouth hook already put fontconfig and
 # the label plugin in place
@@ -162,7 +162,7 @@ done
 # grey antialiasing: coloured fringes on a light-on-dark boot screen look
 # cheap, and the screen has no known subpixel order this early
 mkdir -p "${DESTDIR}/etc/fonts/conf.d"
-cat > "${DESTDIR}/etc/fonts/conf.d/10-riftos-plymouth.conf" <<'EOF'
+cat > "${DESTDIR}/etc/fonts/conf.d/10-raye-shade-plymouth.conf" <<'EOF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig>
@@ -206,9 +206,9 @@ fi
 # boot screen. This boot script watches it and does, so the screen can
 # wait for the chip as long as it works and ask as soon as it does not.
 if [ "$tpm" = 1 ]; then
-    boot_script init-premount/riftos-plymouth-tpm
+    boot_script init-premount/raye-shade-plymouth-tpm
 else
-    rm -f "${DESTDIR}/scripts/init-premount/riftos-plymouth-tpm"
+    rm -f "${DESTDIR}/scripts/init-premount/raye-shade-plymouth-tpm"
 fi
 
 # The shutdown screen comes from the installed system, not from here.
@@ -216,14 +216,14 @@ fi
 # /run/plymouth/themes before the copies under /usr, and the /run of the
 # initramfs stays when the system starts: copy the theme there with its
 # paths moved, so shutting down speaks the language of this boot.
-sed "s|$theme|/run/plymouth/themes/riftos|g" "$dest/riftos.plymouth" > "$dest/run.plymouth"
+sed "s|$theme|/run/plymouth/themes/raye-shade|g" "$dest/raye-shade.plymouth" > "$dest/run.plymouth"
 {
     if [ -r "$root/usr/share/plymouth/plymouthd.defaults" ]; then
         grep -v '^[[:space:]]*Theme[[:space:]]*=' "$root/usr/share/plymouth/plymouthd.defaults"
     else
         echo '[Daemon]'
     fi
-    echo 'Theme=riftos'
+    echo 'Theme=raye-shade'
 } > "$dest/run.defaults"
 
-boot_script init-bottom/riftos-plymouth
+boot_script init-bottom/raye-shade-plymouth
