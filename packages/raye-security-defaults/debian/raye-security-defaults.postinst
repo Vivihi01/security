@@ -1,0 +1,48 @@
+#!/bin/sh
+set -e
+# Apply the owned drop-ins and reload only the services they affect.
+# Every step tolerates a missing or stopped daemon, offline boot and
+# alternate roots; nothing here fails the package installation.
+root="${DPKG_ROOT:-}"
+
+root_path() {
+    printf '%s%s' "$root" "$1"
+}
+
+in_target() {
+    if [ -n "$root" ]; then
+        chroot "$root" "$@"
+    else
+        "$@"
+    fi
+}
+
+case "$1" in
+configure)
+    # sysctl: apply the remaining system config plus our drop-in.
+    if [ -d "$(root_path /proc/sys)" ] && \
+            [ -x "$(root_path /usr/sbin/sysctl)" ] && \
+            [ -e "$(root_path /etc/sysctl.d/99-raye-security.conf)" ]; then
+        in_target /usr/sbin/sysctl --system >/dev/null 2>&1 || true
+    fi
+
+    # Running systemd: load the mask symlinks for the chkrootkit/AIDE timers
+    # (shipped in /etc/systemd/system -> /dev/null), stop them if they were
+    # already running with the old unit definitions, and pick up the
+    # resolved drop-in.
+    if [ -d "$(root_path /run/systemd/system)" ]; then
+        in_target systemctl daemon-reload >/dev/null 2>&1 || true
+        in_target systemctl stop chkrootkit.timer dailyaidecheck.timer >/dev/null 2>&1 || true
+        in_target systemctl try-reload-or-restart systemd-resolved >/dev/null 2>&1 || true
+    fi
+
+    # auditd: regenerate and load rules if the tool is present. The daemon
+    # stays optional: failure (stopped daemon, chroot without audit) is
+    # ignored and installation never blocks on it.
+    if [ -x "$(root_path /usr/sbin/augenrules)" ] && \
+            [ -e "$(root_path /etc/audit/rules.d/raye-security.rules)" ]; then
+        in_target /usr/sbin/augenrules --load >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+#DEBHELPER#

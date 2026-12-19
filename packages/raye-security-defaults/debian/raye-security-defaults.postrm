@@ -1,0 +1,85 @@
+#!/bin/sh
+set -e
+# Restore the files diverted by raye-security-defaults and reload the
+# services whose configuration was removed. dpkg has already deleted this
+# package's own files before postrm runs, so everything is done in shell
+# and only entries owned by this package are touched.
+OWNER=raye-security-defaults
+root="${DPKG_ROOT:-}"
+
+root_path() {
+    printf '%s%s' "$root" "$1"
+}
+
+in_target() {
+    if [ -n "$root" ]; then
+        chroot "$root" "$@"
+    else
+        "$@"
+    fi
+}
+
+divert() {
+    if [ -n "$root" ]; then
+        dpkg-divert --root "$root" "$@"
+    else
+        dpkg-divert "$@"
+    fi
+}
+
+restore_diversions() {
+    # --list has no package filter: keep only entries ending in our owner so
+    # Raye's and other packages' diversions are left alone.
+    divert --list | while read -r kind _ file _ to _ owner; do
+        [ "$kind" = diversion ] && [ "$owner" = "$OWNER" ] || continue
+        if [ -e "$(root_path "$to")" ] || [ -L "$(root_path "$to")" ]; then
+            # Put the original vendor file back atomically. Our package
+            # file at the active path (if any) is in the way of the rename.
+            rm -f "$(root_path "$file")"
+            divert --package "$OWNER" --remove --rename --divert "$to" "$file"
+        else
+            # No backup (vendor package not installed): drop the diversion
+            # and any generated file at the active path.
+            divert --package "$OWNER" --remove --no-rename --divert "$to" "$file"
+            rm -f "$(root_path "$file")"
+        fi
+    done
+}
+
+reload_after_removal() {
+    if [ -d "$(root_path /proc/sys)" ] && \
+            [ -x "$(root_path /usr/sbin/sysctl)" ]; then
+        in_target /usr/sbin/sysctl --system >/dev/null 2>&1 || true
+    fi
+
+    if [ -d "$(root_path /run/systemd/system)" ]; then
+        in_target systemctl daemon-reload >/dev/null 2>&1 || true
+        # dpkg has removed the mask symlinks that stopped the timers; the
+        # restored Ubuntu units are the defaults again, so enable them again
+        # when their unit files are back. This makes removing this package
+        # really return to Raye/Ubuntu's prior behaviour.
+        if [ -x "$(root_path /usr/bin/deb-systemd-helper)" ]; then
+            if [ -e "$(root_path /usr/lib/systemd/system/chkrootkit.timer)" ]; then
+                in_target deb-systemd-helper enable chkrootkit.timer >/dev/null 2>&1 || true
+            fi
+            if [ -e "$(root_path /usr/lib/systemd/system/dailyaidecheck.timer)" ]; then
+                in_target deb-systemd-helper enable dailyaidecheck.timer >/dev/null 2>&1 || true
+            fi
+        fi
+    fi
+
+    if [ -x "$(root_path /usr/sbin/augenrules)" ]; then
+        in_target /usr/sbin/augenrules --load >/dev/null 2>&1 || true
+    fi
+}
+
+case "$1" in
+remove | purge)
+    restore_diversions
+    reload_after_removal
+    ;;
+abort-install | disappear)
+    restore_diversions
+    ;;
+esac
+#DEBHELPER#

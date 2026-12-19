@@ -1,0 +1,9 @@
+raye-security-defaults (1.0) resolute; urgency=medium
+
+  * Initial reversible RiftOS / Raye Linux Security defaults package:
+    sysctl hardening drop-in, opportunistic DoT resolver drop-in with an
+    empty FallbackDNS, conservative local auditd watch rules, and disabling
+    of Ubuntu's automatic rkhunter, chkrootkit and AIDE schedules through
+    owner-filtered diversions.
+
+ -- Vivihi01 <285834645+Vivihi01@users.noreply.github.com>  Sat, 19 Dec 2026 14:00:00 +0000

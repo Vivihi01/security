@@ -1,0 +1,12 @@
+#!/bin/sh
+# Test double for chroot on the target root. Logs argv to PKG_LOG and
+# returns failure when PKG_STUB_FAIL=1 to prove scripts tolerate it.
+printf '%s' "$(basename "$0")" >> "$PKG_LOG"
+for arg in "$@"; do
+    printf ' [%s]' "$arg" >> "$PKG_LOG"
+done
+printf '\n' >> "$PKG_LOG"
+if [ "${PKG_STUB_FAIL:-0}" = 1 ]; then
+    exit 1
+fi
+exit 0

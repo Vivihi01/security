@@ -1,0 +1,54 @@
+#!/bin/sh
+set -e
+# RiftOS / Raye Linux Security defaults: stop Ubuntu's automatic rkhunter
+# and chkrootkit cron jobs without editing or deleting the files those
+# packages own. Each cron file is diverted to
+# <path>.raye-security-disabled in the same directory: run-parts ignores
+# names containing a dot, and package upgrades keep landing in the backup
+# through dpkg-divert. Removing this package restores the files (see
+# postrm). Ubuntu's chkrootkit/AIDE systemd timers are stopped by mask
+# symlinks to /dev/null shipped in /etc/systemd/system (see debian/rules),
+# not by diverting systemd units.
+OWNER=raye-security-defaults
+SUFFIX=.raye-security-disabled
+TARGETS="/etc/cron.daily/rkhunter
+/etc/cron.weekly/rkhunter
+/etc/cron.daily/chkrootkit"
+
+divert() {
+    if [ -n "${DPKG_ROOT:-}" ]; then
+        dpkg-divert --root "$DPKG_ROOT" "$@"
+    else
+        dpkg-divert "$@"
+    fi
+}
+
+root_path() {
+    printf '%s%s' "${DPKG_ROOT:-}" "$1"
+}
+
+case "$1" in
+install | upgrade)
+    for f in $TARGETS; do
+        backup="$f$SUFFIX"
+        owner=$(divert --listpackage "$f" 2>/dev/null || true)
+        if [ -n "$owner" ] && [ "$owner" != "$OWNER" ]; then
+            echo "raye-security-defaults: $f is already diverted by $owner" >&2
+            exit 1
+        fi
+        if [ "$owner" = "$OWNER" ]; then
+            # Upgrade: keep the diversion and whatever the vendor package
+            # last unpacked into the .raye-security-disabled backup.
+            continue
+        fi
+        if [ -e "$(root_path "$backup")" ] || [ -L "$(root_path "$backup")" ]; then
+            # Never rename a target over an existing backup (lost diversion
+            # database or first install beside a leftover backup).
+            divert --package "$OWNER" --add --no-rename --divert "$backup" "$f"
+        else
+            divert --package "$OWNER" --add --rename --divert "$backup" "$f"
+        fi
+    done
+    ;;
+esac
+#DEBHELPER#

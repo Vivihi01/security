@@ -1,0 +1,25 @@
+#!/usr/bin/make -f
+export PYTHONDONTWRITEBYTECODE = 1
+
+%:
+	dh $@
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	python3 -m pytest -q -p no:cacheprovider tests
+endif
+
+# Mask Ubuntu's automatic chkrootkit and AIDE timers the Debian way:
+# symlinks to /dev/null in /etc/systemd/system override the vendor units
+# in /usr/lib/systemd/system without diverting systemd files. They are
+# package files (not conffiles), survive vendor upgrades because
+# deb-systemd-helper unmask only removes masks that carry its own state
+# file, and dpkg removes them on package removal.
+override_dh_link:
+	dh_link
+	mkdir -p debian/raye-security-defaults/etc/systemd/system
+	ln -sfn /dev/null debian/raye-security-defaults/etc/systemd/system/chkrootkit.timer
+	ln -sfn /dev/null debian/raye-security-defaults/etc/systemd/system/dailyaidecheck.timer
+
+override_dh_auto_clean:
+	rm -rf tests/__pycache__ .pytest_cache

@@ -1,0 +1,3 @@
+files/sysctl/99-raye-security.conf usr/lib/raye-security-defaults/sysctl.d
+files/resolved/99-raye-security.conf usr/lib/raye-security-defaults/resolved.conf.d
+files/audit/raye-security.rules usr/lib/raye-security-defaults/audit/rules.d
