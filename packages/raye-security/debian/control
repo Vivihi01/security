@@ -1,0 +1,76 @@
+Source: raye-security
+Section: metapackages
+Priority: optional
+Maintainer: Vivihi01 <285834645+Vivihi01@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               python3,
+               python3-pytest <!nocheck>
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/Raye-Linux/security.git
+Vcs-Browser: https://github.com/Raye-Linux/security
+
+Package: raye-security
+Architecture: all
+Depends: nmap,
+         ncat,
+         tcpdump,
+         wireshark,
+         tshark,
+         bind9-dnsutils,
+         whois,
+         traceroute,
+         netcat-openbsd,
+         socat,
+         arping,
+         arp-scan,
+         aircrack-ng,
+         wireguard-tools,
+         openvpn,
+         sqlmap,
+         gobuster,
+         ffuf,
+         whatweb,
+         hashcat,
+         pocl-opencl-icd,
+         john,
+         hydra,
+         keepassxc,
+         sleuthkit,
+         testdisk,
+         gddrescue,
+         dcfldd,
+         hashdeep,
+         ewf-tools,
+         afflib-tools,
+         foremost,
+         libimage-exiftool-perl,
+         binwalk,
+         yara,
+         radare2,
+         gdb,
+         mat2,
+         lynis,
+         rkhunter,
+         chkrootkit,
+         aide,
+         debsums,
+         apparmor-utils,
+         auditd,
+         clamav,
+         clamav-freshclam,
+         raye-security-audit,
+         ${misc:Depends}
+Description: RiftOS / Raye Linux Security default tool set
+ The default security tool set of RiftOS (Raye Linux Security), the
+ cybersecurity edition of Raye Linux.
+ .
+ This metapackage depends on the curated, Debian-packaged default tools
+ for network discovery and traffic analysis, VPN clients, web assessment,
+ offline credential auditing, forensics and reverse engineering, metadata
+ removal, host auditing, malware scanning and Raye's read-only
+ raye-security-audit helper.
+ .
+ It only pulls in the tools. It does not change system settings, does not
+ depend on raye-security-defaults, installs no Snap or third-party
+ repository, and leaves every optional tool out of the default set.
