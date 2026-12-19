@@ -1,0 +1,108 @@
+.TH RAYE-SECURITY-AUDIT 1 "December 2026" "raye-security-audit 1.0" "User Commands"
+.SH NAME
+raye-security-audit \- read-only local security report for RiftOS / Raye Linux Security
+.SH SYNOPSIS
+.B raye-security-audit
+[\fB\-\-json\fR]
+[\fB\-\-output\fR \fIFILE\fR]
+[\fB\-\-root\fR \fIDIR\fR]
+[\fB\-\-run\fR \fITOOL\fR]...
+[\fB\-\-target\fR \fIPATH\fR]
+[\fB\-\-timeout\fR \fISECONDS\fR]
+[\fB\-\-max-output\fR \fIBYTES\fR]
+[\fB\-\-quiet\fR]
+.SH DESCRIPTION
+.B raye-security-audit
+reads existing Raye/Ubuntu and system state and prints a local, read-only
+security report. It never changes system settings, never starts a daemon,
+never deletes or quarantines files and sends no telemetry or network
+traffic.
+.PP
+The report covers operating system identity from
+.IR os-release ,
+the Secure Boot EFI variable, TPM presence, disk encryption from
+.I /proc/mounts
+and
+.IR /etc/crypttab ,
+ufw state, listening TCP/UDP sockets, AppArmor, package list freshness,
+automatic rkhunter/chkrootkit/AIDE schedules and which of the default
+security tool packages are detected.
+.SH OPTIONS
+.TP
+.B \-\-json
+Print the report as JSON instead of human-readable text.
+.TP
+.BI \-\-output " FILE"
+Also write the report atomically to
+.IR FILE .
+The file is created through a same-directory temporary file and
+.BR os.replace (2)
+with mode 0600. Symlink output paths and non-regular targets are refused.
+.TP
+.BI \-\-root " DIR"
+Inspect files under
+.I DIR
+instead of the running system (used with synthetic fixtures in tests).
+.TP
+.BI \-\-run " TOOL"
+Run an on-demand scanner. May be repeated. Supported tools:
+.BR rkhunter ,
+.BR chkrootkit ,
+.BR lynis ,
+.BR clamscan ,
+.BR debsums ,
+.BR aide .
+Scanners never run unless requested. Output is bounded, captured without a
+shell and redacted before being stored or printed. A non-zero scanner exit
+code is reported but does not make the helper fail.
+.TP
+.BI \-\-target " PATH"
+Existing file or directory passed to scanners that need a target
+.RB ( clamscan ).
+.TP
+.BI \-\-timeout " SECONDS"
+Timeout for each external command (default 600).
+.TP
+.BI \-\-max-output " BYTES"
+Maximum bytes captured from each external command (default 65536).
+.TP
+.B \-\-quiet
+Do not print the report to stdout.
+.SH NOTES
+.B aide
+is skipped until a baseline database exists at
+.IR /var/lib/aide/aide.db ;
+create one deliberately with
+.BR aideinit (8).
+Missing tools and optional features are reported as information.
+.PP
+Passwords, tokens, API keys, JWT and private-key blocks, URL credentials
+and bearer values are redacted from captured output before it appears in
+the report, JSON output or an output file.
+.SH EXIT STATUS
+.TP
+.B 0
+A report was produced, even if it contains attention items or scanner
+warnings.
+.TP
+.B 1
+An internal or output error occurred (for example an invalid root, a
+refused output path or a write failure).
+.TP
+.B 2
+Usage error.
+.SH FILES
+.TP
+.I /usr/bin/raye-security-audit
+The program (Python 3 standard library only).
+.SH SEE ALSO
+.BR ufw (8),
+.BR ss (8),
+.BR aa-status (8),
+.BR sysctl (8),
+.BR rkhunter (8),
+.BR chkrootkit (8),
+.BR lynis (8),
+.BR clamscan (1),
+.BR debsums (1),
+.BR aide (1)

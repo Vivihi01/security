@@ -1,0 +1,27 @@
+Source: raye-security-audit
+Section: admin
+Priority: optional
+Maintainer: Vivihi01 <285834645+Vivihi01@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               python3,
+               python3-pytest <!nocheck>
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/Raye-Linux/security.git
+Vcs-Browser: https://github.com/Raye-Linux/security
+
+Package: raye-security-audit
+Architecture: all
+Depends: python3,
+         ${misc:Depends}
+Description: read-only local security report for RiftOS / Raye Linux Security
+ raye-security-audit reads existing Raye/Ubuntu and system state (Secure
+ Boot, TPM, disk encryption, ufw, listening sockets, AppArmor, package list
+ freshness, automatic scanner schedules and the default tool set) and
+ produces a local, read-only security report as text or JSON.
+ .
+ It runs no daemon, starts nothing automatically, changes no system
+ settings, writes nothing except an optional report file (atomically, mode
+ 0600), sends no telemetry, and redacts secrets from captured output.
+ Optional rkhunter, chkrootkit, lynis, clamscan, debsums and aide scans run
+ only when requested explicitly on the command line.

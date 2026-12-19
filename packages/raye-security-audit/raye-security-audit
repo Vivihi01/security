@@ -1,0 +1,1030 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""RiftOS / Raye Linux Security - read-only local security report.
+
+The command reads existing Raye/Ubuntu and system state (os-release,
+Secure Boot EFI variable, TPM presence, encrypted root, ufw state, listening
+sockets, AppArmor, package-list freshness, automatic scanner schedules and
+the default tool set) and prints a local report.  It never changes system
+settings, never deletes or quarantines files, never starts a daemon and
+never sends anything over the network.
+
+Scanners (rkhunter, chkrootkit, lynis, clamscan, debsums, aide) are only run
+when explicitly requested with --run NAME; their output is truncated and
+redacted before it is included in the report.
+
+Exit status is 0 when a report was produced (even with warnings), 1 for an
+internal/output error and 2 for a usage error.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import gettext
+import json
+import os
+import pathlib
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+_ = gettext.gettext
+
+SCHEMA = 1
+EDITION = "RiftOS / Raye Linux Security"
+DEFAULT_TIMEOUT = 600
+DEFAULT_MAX_OUTPUT = 65536
+UPDATE_AGE_WARN_DAYS = 7
+MAX_LIST_ITEMS = 100
+
+STATUS_OK = "ok"
+STATUS_ATTENTION = "attention"
+STATUS_INFO = "info"
+STATUS_UNKNOWN = "unknown"
+
+# package -> (commands, paths).  A package counts as detected when any
+# command is on PATH or any of its files exists under the inspected root.
+# The list is the full default tool set from the Raye Linux Security plan
+# (raye-security metapackage, without raye-security-audit itself).
+DEFAULT_TOOLS = [
+    ("nmap", ["nmap"], []),
+    ("ncat", ["ncat"], []),
+    ("tcpdump", ["tcpdump"], []),
+    ("wireshark", ["wireshark"], []),
+    ("tshark", ["tshark"], []),
+    ("bind9-dnsutils", ["dig"], []),
+    ("whois", ["whois"], []),
+    ("traceroute", ["traceroute"], []),
+    ("netcat-openbsd", ["nc"], []),
+    ("socat", ["socat"], []),
+    ("arping", ["arping"], []),
+    ("arp-scan", ["arp-scan"], []),
+    ("aircrack-ng", ["aircrack-ng"], []),
+    ("wireguard-tools", ["wg"], []),
+    ("openvpn", ["openvpn"], []),
+    ("sqlmap", ["sqlmap"], []),
+    ("gobuster", ["gobuster"], []),
+    ("ffuf", ["ffuf"], []),
+    ("whatweb", ["whatweb"], []),
+    ("hashcat", ["hashcat"], []),
+    ("pocl-opencl-icd", [], ["/etc/OpenCL/vendors/pocl.icd"]),
+    ("john", ["john"], []),
+    ("hydra", ["hydra"], []),
+    ("keepassxc", ["keepassxc"], []),
+    ("sleuthkit", ["fls", "icat", "mmls", "tsk_recover"], []),
+    ("testdisk", ["testdisk"], []),
+    ("gddrescue", ["ddrescue"], []),
+    ("dcfldd", ["dcfldd"], []),
+    ("hashdeep", ["hashdeep"], []),
+    ("ewf-tools", ["ewfinfo", "ewfexport"], []),
+    ("afflib-tools", ["affinfo"], []),
+    ("foremost", ["foremost"], []),
+    ("libimage-exiftool-perl", ["exiftool"], []),
+    ("binwalk", ["binwalk"], []),
+    ("yara", ["yara"], []),
+    ("radare2", ["radare2", "r2"], []),
+    ("gdb", ["gdb"], []),
+    ("mat2", ["mat2"], []),
+    ("lynis", ["lynis"], []),
+    ("rkhunter", ["rkhunter"], []),
+    ("chkrootkit", ["chkrootkit"], []),
+    ("aide", ["aide"], []),
+    ("debsums", ["debsums"], []),
+    ("apparmor-utils", ["aa-status"], []),
+    ("auditd", ["auditctl"], []),
+    ("clamav", ["clamscan"], []),
+    ("clamav-freshclam", ["freshclam"], []),
+]
+
+# Maintainer scripts of raye-security-defaults divert these files to
+# <path>.raye-security-disabled so the Ubuntu-shipped automatic jobs do not
+# run; the audit reports whether any active schedule is still present.
+AUTO_SCAN_FILES = [
+    "/etc/cron.daily/rkhunter",
+    "/etc/cron.weekly/rkhunter",
+    "/etc/cron.daily/chkrootkit",
+    "/etc/cron.daily/aide",
+    "/usr/lib/systemd/system/chkrootkit.timer",
+    "/usr/lib/systemd/system/dailyaidecheck.timer",
+]
+DISABLED_SUFFIX = ".raye-security-disabled"
+
+SCANNERS = {
+    "rkhunter": {
+        "argv": ["rkhunter", "--check", "--sk", "--nocolors",
+                 "--report-warnings-only"],
+        "needs_target": False,
+    },
+    "chkrootkit": {
+        "argv": ["chkrootkit", "-q"],
+        "needs_target": False,
+    },
+    "lynis": {
+        "argv": ["lynis", "audit", "system", "--quick", "--quiet",
+                 "--no-colors"],
+        "needs_target": False,
+    },
+    "clamscan": {
+        "argv": ["clamscan", "--recursive", "--no-summary"],
+        "needs_target": True,
+        "target_flag": "append",
+    },
+    "debsums": {
+        "argv": ["debsums", "-s"],
+        "needs_target": False,
+    },
+    "aide": {
+        "argv": ["aide", "--config", "/etc/aide/aide.conf", "--check"],
+        "needs_target": False,
+        "needs_baseline": "/var/lib/aide/aide.db",
+    },
+}
+
+
+class AuditError(Exception):
+    """An error that prevented reading state or writing the report."""
+
+
+# ---- redaction ----
+
+_KEY_VALUE_SECRET = re.compile(
+    r"(?i)\b(password|passwd|pwd|passphrase|secret|token|api[_-]?key|"
+    r"apikey|client[_-]?secret|access[_-]?key|private[_-]?key|"
+    r"authorization|cookie)\b"
+    r"(\s*[:=]\s*|\s+)"
+    r"(\"[^\"]*\"|'[^']*'|[^\s,;]+)")
+_PRIVATE_KEY_BLOCK = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?"
+    r"-----END [A-Z0-9 ]*PRIVATE KEY-----", re.S)
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{6,}")
+_URL_CREDENTIALS = re.compile(
+    r"([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^@\s/]+)@")
+_KNOWN_TOKENS = [
+    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "[REDACTED AWS KEY]"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"), "[REDACTED TOKEN]"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), "[REDACTED TOKEN]"),
+    (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"), "[REDACTED TOKEN]"),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"), "[REDACTED KEY]"),
+    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b"),
+     "[REDACTED JWT]"),
+]
+_KEY_VALUE_REPLACEMENT = "[REDACTED]"
+
+
+def _redact_kv(match):
+    return match.group(1) + match.group(2) + _KEY_VALUE_REPLACEMENT
+
+
+def redact(text):
+    """Remove secret-looking values from text before storing or printing."""
+    if text is None:
+        return ""
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="replace")
+    text = _PRIVATE_KEY_BLOCK.sub("[REDACTED PRIVATE KEY]", text)
+    text = _KEY_VALUE_SECRET.sub(_redact_kv, text)
+    text = _BEARER.sub("Bearer [REDACTED]", text)
+    text = _URL_CREDENTIALS.sub(r"\1\2:[REDACTED]@", text)
+    for pattern, replacement in _KNOWN_TOKENS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def redact_argv(argv):
+    return [redact(str(item)) for item in argv]
+
+
+# ---- system inspection ----
+
+def parse_kv(text):
+    values = {}
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            quote = value[0]
+            value = value[1:-1]
+            if quote == '"':
+                value = value.replace('\\"', '"').replace("\\\\", "\\")
+        values[key] = value
+    return values
+
+
+def split_endpoint(endpoint):
+    endpoint = (endpoint or "").strip()
+    if endpoint.startswith("["):
+        host, sep, port = endpoint[1:].rpartition("]:")
+        return host, port if sep else ""
+    host, sep, port = endpoint.rpartition(":")
+    if not sep:
+        return endpoint, ""
+    return host, port
+
+
+def is_loopback(host):
+    host = (host or "").strip().lower()
+    if "%" in host:
+        host = host.split("%", 1)[0]
+    return (host in ("localhost", "::1", "0:0:0:0:0:0:0:1")
+            or host.startswith("127."))
+
+
+class Context:
+    def __init__(self, root, timeout=DEFAULT_TIMEOUT,
+                 max_output=DEFAULT_MAX_OUTPUT, env=None):
+        self.root = pathlib.Path(root or "/")
+        if not self.root.is_dir():
+            raise AuditError(f"inspection root is not a directory: {self.root}")
+        self.timeout = timeout
+        self.max_output = max_output
+        self.env = dict(os.environ if env is None else env)
+        self.path_env = self.env.get("PATH", "")
+        self.now = time.time()
+
+    def path(self, absolute):
+        return self.root / str(absolute).lstrip("/")
+
+    def read_text(self, absolute, limit=262144):
+        path = self.path(absolute)
+        try:
+            if not path.is_file():
+                return None
+            with open(path, "rb") as stream:
+                data = stream.read(limit + 1)
+        except OSError:
+            return None
+        if len(data) > limit:
+            data = data[:limit]
+        return data.decode("utf-8", errors="replace")
+
+    def read_bytes(self, absolute, limit=4096):
+        path = self.path(absolute)
+        try:
+            if not path.is_file():
+                return None
+            with open(path, "rb") as stream:
+                return stream.read(limit)
+        except OSError:
+            return None
+
+    def which(self, command):
+        return shutil.which(command, path=self.path_env)
+
+    def run(self, argv, timeout=None, input_data=None):
+        """Run a command without a shell and return captured, redacted output."""
+        program = self.which(argv[0])
+        if program is None:
+            return {
+                "available": False,
+                "argv": list(argv),
+                "error": f"command not found: {argv[0]}",
+            }
+        run_env = dict(self.env)
+        run_env["LC_ALL"] = "C"
+        run_env["LANG"] = "C"
+        started = time.monotonic()
+        try:
+            proc = subprocess.run(
+                [program] + list(argv[1:]),
+                stdin=subprocess.DEVNULL if input_data is None else None,
+                input=input_data,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=timeout or self.timeout,
+                env=run_env,
+                shell=False,
+                check=False,
+            )
+        except FileNotFoundError:
+            return {"available": False, "argv": list(argv),
+                    "error": f"command not found: {argv[0]}"}
+        except subprocess.TimeoutExpired as exc:
+            return {
+                "available": True,
+                "argv": list(argv),
+                "timeout": True,
+                "exit_code": None,
+                "stdout": redact(self._bounded(exc.stdout)),
+                "stderr": redact(self._bounded(exc.stderr)),
+                "duration_ms": int((time.monotonic() - started) * 1000),
+                "error": f"timed out after {timeout or self.timeout} seconds",
+            }
+        except OSError as exc:
+            return {"available": True, "argv": list(argv),
+                    "error": f"cannot run {argv[0]}: {exc}"}
+        truncated = False
+        stdout, t1 = self._decode_bounded(proc.stdout)
+        stderr, t2 = self._decode_bounded(proc.stderr)
+        truncated = t1 or t2
+        return {
+            "available": True,
+            "argv": list(argv),
+            "exit_code": proc.returncode,
+            "stdout": redact(stdout),
+            "stderr": redact(stderr),
+            "truncated": truncated,
+            "duration_ms": int((time.monotonic() - started) * 1000),
+        }
+
+    def _bounded(self, data):
+        if data is None:
+            return ""
+        if isinstance(data, str):
+            data = data.encode("utf-8", errors="replace")
+        return data[:self.max_output]
+
+    def _decode_bounded(self, data):
+        data = data or b""
+        truncated = len(data) > self.max_output
+        if truncated:
+            data = data[:self.max_output]
+        text = data.decode("utf-8", errors="replace")
+        if truncated:
+            text += "\n[output truncated]\n"
+        return text, truncated
+
+
+def _redact_value(value):
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_value(item) for key, item in value.items()}
+    return value
+
+
+def make_check(check_id, title, status, summary, details=None):
+    assert status in (STATUS_OK, STATUS_ATTENTION, STATUS_INFO, STATUS_UNKNOWN)
+    return {
+        "id": check_id,
+        "title": redact(title),
+        "status": status,
+        "summary": redact(summary),
+        "details": _redact_value(details or {}),
+    }
+
+
+# ---- individual checks ----
+
+def check_os_identity(ctx):
+    title = _("Operating system identity")
+    text = ctx.read_text("/etc/os-release") or ctx.read_text("/usr/lib/os-release")
+    if text is None:
+        return make_check("os-identity", title, STATUS_UNKNOWN,
+                          _("os-release was not found in the inspected system."))
+    values = parse_kv(text)
+    os_id = values.get("ID", "")
+    id_like = values.get("ID_LIKE", "")
+    details = {
+        "name": values.get("NAME", ""),
+        "pretty_name": values.get("PRETTY_NAME", ""),
+        "id": os_id,
+        "id_like": id_like,
+        "version_id": values.get("VERSION_ID", ""),
+        "variant": values.get("VARIANT", ""),
+        "variant_id": values.get("VARIANT_ID", ""),
+        "logo": values.get("LOGO", ""),
+    }
+    pretty = values.get("PRETTY_NAME") or values.get("NAME") or os_id or "unknown"
+    if os_id == "raye":
+        status = STATUS_OK
+        summary = _("%(pretty)s (ID=raye, Raye technical identity).") % {"pretty": pretty}
+    elif os_id in ("ubuntu", "debian") or any(
+            token in id_like.split() for token in ("ubuntu", "debian", "raye")):
+        status = STATUS_INFO
+        summary = _("%(pretty)s (ID=%(id)s; Raye edition identity not detected).") % {
+            "pretty": pretty, "id": os_id or "unknown"}
+    else:
+        status = STATUS_INFO
+        summary = _("Unrecognized distribution: %(pretty)s (ID=%(id)s).") % {
+            "pretty": pretty, "id": os_id or "unknown"}
+    return make_check("os-identity", title, status, summary, details)
+
+
+def check_secure_boot(ctx):
+    title = _("Secure Boot")
+    efi = ctx.path("/sys/firmware/efi")
+    if not efi.is_dir():
+        return make_check(
+            "secure-boot", title, STATUS_INFO,
+            _("Legacy BIOS boot or EFI variables are not available; Secure Boot state is not readable."),
+            {"efi": False})
+    efivars = ctx.path("/sys/firmware/efi/efivars")
+    variable = None
+    try:
+        if efivars.is_dir():
+            for entry in sorted(efivars.iterdir()):
+                if entry.name.startswith("SecureBoot-"):
+                    variable = entry
+                    break
+    except OSError:
+        variable = None
+    if variable is None:
+        return make_check(
+            "secure-boot", title, STATUS_UNKNOWN,
+            _("EFI variables are present but the SecureBoot variable was not found."),
+            {"efi": True, "variable": False})
+    data = ctx.read_bytes("/sys/firmware/efi/efivars/" + variable.name, limit=64)
+    if not data:
+        return make_check(
+            "secure-boot", title, STATUS_UNKNOWN,
+            _("The SecureBoot EFI variable is empty or unreadable."),
+            {"efi": True, "variable": True})
+    value = data[-1]
+    details = {"efi": True, "variable": True, "value": value}
+    if value == 1:
+        return make_check("secure-boot", title, STATUS_OK,
+                          _("Secure Boot is enabled."), details)
+    if value == 0:
+        return make_check("secure-boot", title, STATUS_ATTENTION,
+                          _("Secure Boot is disabled."), details)
+    return make_check("secure-boot", title, STATUS_UNKNOWN,
+                      _("The SecureBoot EFI variable has an unexpected value (%(v)s).") % {"v": value},
+                      details)
+
+
+def check_tpm(ctx):
+    title = _("TPM device")
+    candidates = ("/sys/class/tpm/tpm0", "/sys/class/tpmrm/tpmrm0", "/dev/tpm0")
+    present = [path for path in candidates if os.path.lexists(ctx.path(path))]
+    if present:
+        return make_check(
+            "tpm", title, STATUS_OK,
+            _("A TPM device is present; disk unlocking can use it when configured."),
+            {"present": True, "paths": present[:MAX_LIST_ITEMS]})
+    return make_check(
+        "tpm", title, STATUS_INFO,
+        _("No TPM device was detected; LUKS passphrases and recovery keys remain available."),
+        {"present": False})
+
+
+def check_disk_encryption(ctx):
+    title = _("Disk encryption")
+    crypttab_text = ctx.read_text("/etc/crypttab") or ""
+    entries = []
+    for raw in crypttab_text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split()
+        if len(fields) >= 2:
+            entries.append(fields[0])
+    mounts_text = ctx.read_text("/proc/mounts")
+    root_source = ""
+    root_fstype = ""
+    if mounts_text:
+        for raw in mounts_text.splitlines():
+            fields = raw.split()
+            if len(fields) >= 3 and fields[1] == "/":
+                root_source = fields[0]
+                root_fstype = fields[2]
+                break
+    on_mapper = root_source.startswith(("/dev/mapper/", "/dev/dm-"))
+    details = {
+        "crypttab_entries": entries[:MAX_LIST_ITEMS],
+        "crypttab_count": len(entries),
+        "root_source": root_source,
+        "root_fstype": root_fstype,
+        "root_on_mapper": on_mapper,
+    }
+    if on_mapper:
+        return make_check("disk-encryption", title, STATUS_OK,
+                          _("Root filesystem is on a mapped encrypted device."), details)
+    if entries:
+        return make_check(
+            "disk-encryption", title, STATUS_OK,
+            _("Encrypted volumes are configured in /etc/crypttab (%(n)s entries); root is not on a mapper device.") % {"n": len(entries)},
+            details)
+    if mounts_text is None:
+        return make_check("disk-encryption", title, STATUS_UNKNOWN,
+                          _("Mount table is unavailable and /etc/crypttab has no entries."),
+                          details)
+    if not root_source:
+        return make_check("disk-encryption", title, STATUS_UNKNOWN,
+                          _("Root filesystem was not found in the mount table."), details)
+    return make_check(
+        "disk-encryption", title, STATUS_ATTENTION,
+        _("No disk encryption was detected for the root filesystem or /etc/crypttab."),
+        details)
+
+
+def check_firewall(ctx):
+    title = _("Firewall (ufw)")
+    if ctx.which("ufw") is None:
+        return make_check("firewall", title, STATUS_INFO,
+                          _("ufw is not installed; firewall state was not checked."),
+                          {"installed": False})
+    result = ctx.run(["ufw", "status"])
+    if result.get("timeout"):
+        return make_check("firewall", title, STATUS_UNKNOWN,
+                          _("ufw status timed out."), {"installed": True})
+    if result.get("exit_code") != 0:
+        return make_check(
+            "firewall", title, STATUS_UNKNOWN,
+            _("ufw status could not be read (exit code %(code)s).") % {"code": result.get("exit_code")},
+            {"installed": True, "exit_code": result.get("exit_code"),
+             "stderr": result.get("stderr", "").strip()[:500]})
+    output = result.get("stdout", "")
+    status_line = ""
+    for line in output.splitlines():
+        if line.strip().lower().startswith("status:"):
+            status_line = line.strip()
+            break
+    details = {"installed": True, "status_line": status_line,
+               "output_excerpt": "\n".join(output.splitlines()[:MAX_LIST_ITEMS])}
+    lowered = status_line.lower()
+    if lowered.endswith("active") and "inactive" not in lowered:
+        return make_check("firewall", title, STATUS_OK, _("ufw is active."), details)
+    if "inactive" in lowered:
+        return make_check("firewall", title, STATUS_ATTENTION,
+                          _("ufw is inactive; the firewall is not blocking incoming connections."),
+                          details)
+    return make_check("firewall", title, STATUS_UNKNOWN,
+                      _("ufw status output was not recognized."), details)
+
+
+def check_sockets(ctx):
+    title = _("Listening network sockets")
+    if ctx.which("ss") is None:
+        return make_check("listening-sockets", title, STATUS_INFO,
+                          _("ss is not installed; listening sockets were not checked."),
+                          {"ss": False})
+    result = ctx.run(["ss", "-lntup"])
+    if result.get("timeout"):
+        return make_check("listening-sockets", title, STATUS_UNKNOWN,
+                          _("Reading listening sockets timed out."), {})
+    if result.get("exit_code") != 0:
+        return make_check(
+            "listening-sockets", title, STATUS_UNKNOWN,
+            _("ss could not list listening sockets (exit code %(code)s).") % {"code": result.get("exit_code")},
+            {"stderr": result.get("stderr", "").strip()[:500]})
+    listeners = []
+    for raw in result.get("stdout", "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("Netid", "State", "Recv-Q")):
+            continue
+        fields = line.split()
+        if len(fields) < 5:
+            continue
+        netid = fields[0]
+        state = fields[1]
+        local = fields[4]
+        host, port = split_endpoint(local)
+        listeners.append({
+            "netid": netid,
+            "state": state,
+            "local": redact(local),
+            "address": redact(host),
+            "port": port,
+            "loopback": is_loopback(host),
+        })
+    exposed = [item for item in listeners if not item["loopback"]]
+    details = {
+        "count": len(listeners),
+        "exposed_count": len(exposed),
+        "listeners": listeners[:MAX_LIST_ITEMS],
+    }
+    if not listeners:
+        return make_check("listening-sockets", title, STATUS_OK,
+                          _("No listening TCP or UDP sockets were found."), details)
+    if exposed:
+        endpoints = ", ".join(
+            f"{item['netid']} {item['local']}" for item in exposed[:10])
+        return make_check(
+            "listening-sockets", title, STATUS_ATTENTION,
+            _("%(n)s listening socket(s) are reachable outside localhost: %(list)s") % {
+                "n": len(exposed), "list": endpoints},
+            details)
+    return make_check(
+        "listening-sockets", title, STATUS_OK,
+        _("%(n)s listening socket(s) are bound to localhost only.") % {"n": len(listeners)},
+        details)
+
+
+def check_apparmor(ctx):
+    title = _("AppArmor")
+    if ctx.which("aa-status") is not None:
+        result = ctx.run(["aa-status"])
+        if not result.get("timeout") and result.get("exit_code") == 0:
+            output = result.get("stdout", "")
+            enforce = re.search(r"(\d+)\s+profiles are in enforce mode", output)
+            complain = re.search(r"(\d+)\s+profiles are in complain mode", output)
+            loaded = "apparmor module is loaded" in output.lower()
+            details = {
+                "source": "aa-status",
+                "enforce": int(enforce.group(1)) if enforce else None,
+                "complain": int(complain.group(1)) if complain else None,
+            }
+            if loaded:
+                summary = _("AppArmor is loaded.")
+                if enforce:
+                    summary = _("AppArmor is loaded (%(n)s profiles in enforce mode).") % {
+                        "n": enforce.group(1)}
+                return make_check("apparmor", title, STATUS_OK, summary, details)
+            if "not loaded" in output.lower() or "not enabled" in output.lower():
+                return make_check("apparmor", title, STATUS_ATTENTION,
+                                  _("AppArmor is not loaded."), details)
+        elif not result.get("timeout"):
+            stderr = (result.get("stdout", "") + "\n" + result.get("stderr", "")).lower()
+            if "not loaded" in stderr or "apparmor" in stderr:
+                return make_check("apparmor", title, STATUS_ATTENTION,
+                                  _("AppArmor is not loaded."),
+                                  {"source": "aa-status", "exit_code": result.get("exit_code")})
+    enabled = (ctx.read_text("/sys/module/apparmor/parameters/enabled") or "").strip()
+    if enabled.upper().startswith("Y"):
+        return make_check("apparmor", title, STATUS_OK,
+                          _("AppArmor is enabled (kernel parameter)."),
+                          {"source": "sysfs", "enabled": enabled})
+    return make_check(
+        "apparmor", title, STATUS_INFO,
+        _("AppArmor status is not available (aa-status is not installed and the kernel parameter was not found)."),
+        {"source": None})
+
+
+def check_updates(ctx):
+    title = _("Package list freshness")
+    candidates = []
+    stamp = ctx.path("/var/lib/apt/periodic/update-success-stamp")
+    try:
+        if stamp.is_file():
+            candidates.append(("update-success-stamp", stamp.stat().st_mtime))
+    except OSError:
+        pass
+    lists = ctx.path("/var/lib/apt/lists")
+    try:
+        if lists.is_dir():
+            for entry in lists.iterdir():
+                if entry.name in ("partial", "auxfiles", "lock") or entry.name.startswith("lock"):
+                    continue
+                if entry.is_file():
+                    candidates.append((entry.name, entry.stat().st_mtime))
+    except OSError:
+        pass
+    if not candidates:
+        return make_check(
+            "updates", title, STATUS_INFO,
+            _("APT package list state was not found (offline, never updated, or APT is not present)."),
+            {"state": "missing"})
+    newest_name, newest_mtime = max(candidates, key=lambda item: item[1])
+    age_seconds = max(0.0, ctx.now - newest_mtime)
+    age_days = age_seconds / 86400.0
+    details = {
+        "state": "present",
+        "source": newest_name,
+        "age_hours": round(age_seconds / 3600.0, 1),
+        "age_days": round(age_days, 1),
+        "warning_after_days": UPDATE_AGE_WARN_DAYS,
+    }
+    if age_days > UPDATE_AGE_WARN_DAYS:
+        return make_check(
+            "updates", title, STATUS_ATTENTION,
+            _("Package lists are %(days).1f days old; the system may be offline or updates may be pending.") % {"days": age_days},
+            details)
+    return make_check(
+        "updates", title, STATUS_OK,
+        _("Package lists were refreshed %(hours).1f hours ago.") % {"hours": age_seconds / 3600.0},
+        details)
+
+
+def check_auto_scans(ctx):
+    title = _("Automatic scanner schedules")
+    active = []
+    disabled = []
+    for absolute in AUTO_SCAN_FILES:
+        target = ctx.path(absolute)
+        backup = ctx.path(absolute + DISABLED_SUFFIX)
+        if absolute.startswith("/usr/lib/systemd/system/") and \
+                absolute.endswith(".timer"):
+            mask = ctx.path("/etc/systemd/system/" + os.path.basename(absolute))
+            if os.path.islink(mask) and os.readlink(mask) == "/dev/null":
+                if os.path.lexists(target):
+                    disabled.append(absolute)
+                continue
+        if os.path.lexists(target):
+            active.append(absolute)
+        elif os.path.lexists(backup):
+            disabled.append(absolute)
+    for unit in ("chkrootkit.timer", "dailyaidecheck.timer"):
+        wants = ctx.path("/etc/systemd/system/timers.target.wants/" + unit)
+        mask = ctx.path("/etc/systemd/system/" + unit)
+        if os.path.lexists(mask) and os.path.islink(mask) and \
+                os.readlink(mask) == "/dev/null":
+            if os.path.lexists(wants):
+                disabled.append("timers.target.wants/" + unit)
+            continue
+        if os.path.lexists(wants):
+            unit_file = ctx.path("/usr/lib/systemd/system/" + unit)
+            etc_unit = ctx.path("/etc/systemd/system/" + unit)
+            if os.path.lexists(unit_file) or os.path.lexists(etc_unit):
+                name = "timers.target.wants/" + unit
+                if name not in active:
+                    active.append(name)
+    details = {
+        "active": active[:MAX_LIST_ITEMS],
+        "disabled": disabled[:MAX_LIST_ITEMS],
+    }
+    if active:
+        return make_check(
+            "auto-scans", title, STATUS_ATTENTION,
+            _("Automatic background schedules are present: %(list)s") % {"list": ", ".join(active)},
+            details)
+    if disabled:
+        return make_check(
+            "auto-scans", title, STATUS_OK,
+            _("Automatic rkhunter, chkrootkit and AIDE schedules are disabled (%(n)s).") % {"n": len(disabled)},
+            details)
+    return make_check("auto-scans", title, STATUS_INFO,
+                      _("No automatic rkhunter, chkrootkit or AIDE schedules were found."), details)
+
+
+def check_tools(ctx):
+    title = _("Default security tool set")
+    present = []
+    missing = []
+    for package, commands, paths in DEFAULT_TOOLS:
+        found = any(ctx.which(command) for command in commands)
+        if not found:
+            found = any(os.path.lexists(ctx.path(path)) for path in paths)
+        if found:
+            present.append(package)
+        else:
+            missing.append(package)
+    total = len(DEFAULT_TOOLS)
+    details = {
+        "total": total,
+        "present_count": len(present),
+        "missing_count": len(missing),
+        "present": present[:MAX_LIST_ITEMS],
+        "missing": missing[:MAX_LIST_ITEMS],
+    }
+    if not missing:
+        return make_check("tools", title, STATUS_OK,
+                          _("All %(n)s default tool packages were detected.") % {"n": total},
+                          details)
+    shown = ", ".join(missing[:15])
+    if len(missing) > 15:
+        shown += ", ..."
+    return make_check(
+        "tools", title, STATUS_INFO,
+        _("%(present)s of %(total)s default tool packages were detected; missing: %(missing)s") % {
+            "present": len(present), "total": total, "missing": shown},
+        details)
+
+
+CHECKS = [
+    check_os_identity,
+    check_secure_boot,
+    check_tpm,
+    check_disk_encryption,
+    check_firewall,
+    check_sockets,
+    check_apparmor,
+    check_updates,
+    check_auto_scans,
+    check_tools,
+]
+
+
+# ---- on-demand scanners ----
+
+def run_scanner(ctx, name, target=None):
+    spec = SCANNERS[name]
+    argv = list(spec["argv"])
+    if spec.get("needs_target"):
+        if not target:
+            return {
+                "tool": name,
+                "status": "skipped",
+                "reason": _("%(tool)s requires --target PATH.") % {"tool": name},
+            }
+        if not os.path.exists(target):
+            return {
+                "tool": name,
+                "status": "skipped",
+                "reason": _("scan target does not exist: %(target)s") % {"target": redact(target)},
+            }
+        argv.append("--")
+        argv.append(os.path.abspath(target))
+    baseline = spec.get("needs_baseline")
+    if baseline and not os.path.exists(ctx.path(baseline)):
+        return {
+            "tool": name,
+            "status": "skipped",
+            "reason": _("No AIDE baseline database was found at %(path)s; initialize one deliberately with aideinit.") % {"path": baseline},
+        }
+    if ctx.which(argv[0]) is None:
+        return {
+            "tool": name,
+            "status": "unavailable",
+            "reason": _("command not found: %(command)s") % {"command": argv[0]},
+            "command": redact_argv(argv),
+        }
+    result = ctx.run(argv)
+    entry = {
+        "tool": name,
+        "command": redact_argv(argv),
+        "duration_ms": result.get("duration_ms", 0),
+    }
+    if result.get("timeout"):
+        entry.update({
+            "status": "timeout",
+            "exit_code": None,
+            "stdout": result.get("stdout", ""),
+            "stderr": result.get("stderr", ""),
+            "truncated": False,
+            "reason": result.get("error", _("scanner timed out")),
+        })
+    elif result.get("available") is False:
+        entry.update({"status": "unavailable",
+                      "reason": result.get("error", _("command not found"))})
+    elif "exit_code" not in result:
+        entry.update({"status": "error",
+                      "reason": result.get("error", _("scanner could not be started"))})
+    else:
+        entry.update({
+            "status": "completed",
+            "exit_code": result["exit_code"],
+            "stdout": result.get("stdout", ""),
+            "stderr": result.get("stderr", ""),
+            "truncated": result.get("truncated", False),
+        })
+        if result["exit_code"] != 0:
+            entry["reason"] = _("scanner exited with code %(code)s; review its output (false positives are possible).") % {"code": result["exit_code"]}
+    return entry
+
+
+# ---- report ----
+
+def build_report(ctx, scanner_names, target=None):
+    checks = [check(ctx) for check in CHECKS]
+    scanners = [run_scanner(ctx, name, target=target) for name in scanner_names]
+    counts = {STATUS_OK: 0, STATUS_ATTENTION: 0, STATUS_INFO: 0, STATUS_UNKNOWN: 0}
+    for check in checks:
+        counts[check["status"]] = counts.get(check["status"], 0) + 1
+    overall = STATUS_ATTENTION if counts[STATUS_ATTENTION] else STATUS_OK
+    hostname = (ctx.read_text("/etc/hostname") or "").strip() or socket.gethostname()
+    kernel = (ctx.read_text("/proc/sys/kernel/osrelease") or "").strip() or platform.release()
+    generated = datetime.datetime.now(datetime.timezone.utc).replace(
+        microsecond=0).isoformat().replace("+00:00", "Z")
+    return {
+        "schema": SCHEMA,
+        "edition": EDITION,
+        "read_only": True,
+        "generated_at": generated,
+        "host": {"hostname": redact(hostname), "kernel": redact(kernel)},
+        "overall": overall,
+        "summary": counts,
+        "checks": checks,
+        "scanners": scanners,
+    }
+
+
+STATUS_LABELS = {
+    STATUS_OK: "OK",
+    STATUS_ATTENTION: "ATTENTION",
+    STATUS_INFO: "INFO",
+    STATUS_UNKNOWN: "UNKNOWN",
+}
+
+
+def render_text(report):
+    lines = []
+    lines.append(_("RiftOS / Raye Linux Security - read-only security report"))
+    host = report.get("host", {})
+    lines.append(_("Host: %(host)s  Kernel: %(kernel)s") % {
+        "host": host.get("hostname", ""), "kernel": host.get("kernel", "")})
+    lines.append(_("Generated: %(time)s") % {"time": report.get("generated_at", "")})
+    lines.append(_("Nothing was changed. No report data was sent anywhere."))
+    lines.append("")
+    for check in report.get("checks", []):
+        label = STATUS_LABELS.get(check["status"], check["status"].upper())
+        lines.append("[%s] %s" % (label, check.get("title", check.get("id", ""))))
+        lines.append("    " + check.get("summary", ""))
+    scanners = report.get("scanners", [])
+    if scanners:
+        lines.append("")
+        lines.append(_("On-demand scanners"))
+        for entry in scanners:
+            lines.append("[%s] %s" % (entry.get("status", "unknown").upper(),
+                                     entry.get("tool", "")))
+            if entry.get("reason"):
+                lines.append("    " + entry["reason"])
+            for field in ("stdout", "stderr"):
+                text = (entry.get(field) or "").rstrip()
+                if text:
+                    tag = "stdout" if field == "stdout" else "stderr"
+                    lines.append("    %s:" % tag)
+                    for out_line in text.splitlines():
+                        lines.append("      " + out_line)
+    summary = report.get("summary", {})
+    lines.append("")
+    lines.append(_("Summary: %(ok)s ok, %(attention)s attention, %(info)s info, %(unknown)s unknown") % {
+        "ok": summary.get(STATUS_OK, 0),
+        "attention": summary.get(STATUS_ATTENTION, 0),
+        "info": summary.get(STATUS_INFO, 0),
+        "unknown": summary.get(STATUS_UNKNOWN, 0),
+    })
+    return "\n".join(lines) + "\n"
+
+
+def render_json(report):
+    return json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+
+
+def write_report(path, content):
+    """Atomically write the report with restrictive permissions (0600)."""
+    target = pathlib.Path(path)
+    if target.is_symlink():
+        raise AuditError(_("refusing to write a report through a symlink: %(path)s") % {"path": target})
+    parent = target.parent if str(target.parent) else pathlib.Path(".")
+    if not parent.is_dir():
+        raise AuditError(_("output directory does not exist: %(path)s") % {"path": parent})
+    if target.exists() and not target.is_file():
+        raise AuditError(_("output path is not a regular file: %(path)s") % {"path": target})
+    data = content.encode("utf-8")
+    fd, temporary = tempfile.mkstemp(prefix=".raye-security-audit.", dir=str(parent))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+        os.chmod(target, 0o600)
+    except BaseException:
+        try:
+            if os.path.lexists(temporary):
+                os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def parse_args(argv=None, env=None):
+    env = os.environ if env is None else env
+    parser = argparse.ArgumentParser(
+        prog="raye-security-audit",
+        description=_("Read-only local security report for RiftOS / Raye Linux Security."))
+    parser.add_argument("--json", action="store_true",
+                        help=_("write the report as JSON instead of text"))
+    parser.add_argument("--output", metavar="FILE",
+                        help=_("also write the report atomically to FILE (mode 0600)"))
+    parser.add_argument("--root",
+                        default=env.get("RAYE_SECURITY_AUDIT_ROOT", "/"),
+                        help=_("inspect files under this root instead of / (for tests)"))
+    parser.add_argument("--run", action="append", default=[], choices=sorted(SCANNERS),
+                        metavar="TOOL",
+                        help=_("run an on-demand scanner: %(choices)s (repeatable)") % {
+                            "choices": ", ".join(sorted(SCANNERS))})
+    parser.add_argument("--target", metavar="PATH",
+                        help=_("file or directory for scanners that need a target (clamscan)"))
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
+                        help=_("timeout in seconds for each external command"))
+    parser.add_argument("--max-output", type=int, default=DEFAULT_MAX_OUTPUT,
+                        help=_("maximum bytes captured from each scanner"))
+    parser.add_argument("--quiet", action="store_true",
+                        help=_("do not print the report to stdout"))
+    args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    if args.max_output <= 0:
+        parser.error("--max-output must be positive")
+    return args
+
+
+def main(argv=None, env=None):
+    args = parse_args(argv, env=env)
+    try:
+        ctx = Context(args.root, timeout=args.timeout,
+                      max_output=args.max_output, env=env)
+        scanner_names = []
+        for name in args.run:
+            if name not in scanner_names:
+                scanner_names.append(name)
+        report = build_report(ctx, scanner_names, target=args.target)
+        output = render_json(report) if args.json else render_text(report)
+        if args.output:
+            write_report(args.output, output)
+        if not args.quiet:
+            sys.stdout.write(output)
+    except AuditError as exc:
+        print("raye-security-audit: error: %s" % exc, file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print("raye-security-audit: error: %s" % exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

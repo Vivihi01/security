@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+export PYTHONDONTWRITEBYTECODE = 1
+
+%:
+	dh $@
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	python3 -m pytest -q -p no:cacheprovider tests
+endif
+
+override_dh_auto_clean:
+	rm -rf tests/__pycache__ .pytest_cache
