@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
-# RiftOS / Raye Linux Security defaults: stop Ubuntu's automatic rkhunter
+# Raye Shade defaults (Cybersecurity Edition of Raye Linux) on the
+# official Raye Linux 3.0 base: stop Ubuntu's automatic rkhunter
 # and chkrootkit cron jobs without editing or deleting the files those
 # packages own. Each cron file is diverted to
 # <path>.raye-security-disabled in the same directory: run-parts ignores

@@ -12,9 +12,11 @@ Vcs-Browser: https://github.com/Raye-Linux/security
 
 Package: raye-security-defaults
 Architecture: all
-Depends: ${misc:Depends}
-Description: reversible security defaults for RiftOS / Raye Linux Security
- Small, owned drop-ins that go beyond Raye's already strong defaults:
+Depends: raye-release,
+         ${misc:Depends}
+Description: reversible security defaults for Raye Shade
+ Reversible default hardening for Raye Shade, the Cybersecurity Edition
+ of Raye Linux, as an add-on for the official Raye Linux 3.0 base:
  low-impact sysctl hardening, opportunistic DNS-over-TLS through
  systemd-resolved with no hard-coded fallback resolvers, conservative
  local auditd watches for account and authentication configuration, and
@@ -24,4 +26,7 @@ Description: reversible security defaults for RiftOS / Raye Linux Security
  Every change is reversible: removing the package deletes its drop-ins,
  restores the diverted automatic-job files and reloads sysctl, resolved,
  audit rules and systemd. Firewall state, Wi-Fi privacy, Secure Boot, the
- kernel, LUKS/TPM, AppArmor, Snapper and Raye Update are not changed.
+ kernel, LUKS/TPM, AppArmor, Snapper, raye-release's base identity files
+ and Raye Update are not changed. The raye-release dependency is
+ unversioned and no base package version is pinned, so official Raye Linux
+ stable updates arrive normally through Raye Update.

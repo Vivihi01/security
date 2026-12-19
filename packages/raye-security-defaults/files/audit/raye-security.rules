@@ -1,15 +1,16 @@
-# RiftOS / Raye Linux Security - conservative, local-only audit rules.
+# Raye Shade - conservative, local-only audit rules for the Cybersecurity
+# Edition of Raye Linux on the official Raye Linux 3.0 base.
 # Owned by raye-security-defaults. Watches writes and attribute changes on
 # account, authentication and sudo configuration. No syscall rules, no
 # immutable -e 2 flag, no remote plugin; logs stay local and bounded by the
 # normal auditd rotation. Only paths present on the Raye/Ubuntu base are
-# watched.
--w /etc/passwd -p wa -k raye-identity
--w /etc/shadow -p wa -k raye-identity
--w /etc/group -p wa -k raye-identity
--w /etc/gshadow -p wa -k raye-identity
--w /etc/sudoers -p wa -k raye-sudo
--w /etc/sudoers.d/ -p wa -k raye-sudo
--w /etc/pam.d/ -p wa -k raye-auth
--w /etc/login.defs -p wa -k raye-auth
--w /etc/security/ -p wa -k raye-auth
+# watched. Keys use the unique raye-shade-* namespace.
+-w /etc/passwd -p wa -k raye-shade-identity
+-w /etc/shadow -p wa -k raye-shade-identity
+-w /etc/group -p wa -k raye-shade-identity
+-w /etc/gshadow -p wa -k raye-shade-identity
+-w /etc/sudoers -p wa -k raye-shade-sudo
+-w /etc/sudoers.d/ -p wa -k raye-shade-sudo
+-w /etc/pam.d/ -p wa -k raye-shade-auth
+-w /etc/login.defs -p wa -k raye-shade-auth
+-w /etc/security/ -p wa -k raye-shade-auth

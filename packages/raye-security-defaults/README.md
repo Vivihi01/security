@@ -1,27 +1,29 @@
 # raye-security-defaults
 
-Reversible system defaults for **RiftOS / Raye Linux Security**, installed by
-the Security image and optional on a normal Raye installation. It only adds
-its own drop-ins and diversions; it never edits a Raye base file, a
-firewall setting, Wi-Fi privacy, Secure Boot, the kernel, LUKS/TPM, Snapper
-or Raye Update.
+Reversible system defaults for **Raye Shade**, the **Cybersecurity Edition
+of Raye Linux**, built as an add-on on top of the official Raye Linux 3.0
+base. Installed by the Raye Shade add-on set/image and optional on a normal
+Raye Linux 3.0 installation. It only adds its own drop-ins,
+diversions and timer masks; it never edits a Raye base file (including
+`raye-release`'s identity files), firewall setting, Wi-Fi privacy, Secure
+Boot, the kernel, LUKS/TPM, Snapper or Raye Update.
 
 ## What it changes
 
 | File (symlink in `/etc`) | Real file in `/usr/lib/raye-security-defaults/` | Effect |
 |---|---|---|
-| `/etc/sysctl.d/99-raye-security.conf` | `sysctl.d/99-raye-security.conf` | `kernel.kptr_restrict=1`, `kernel.dmesg_restrict=1`, `kernel.perf_event_paranoid=3`, `fs.suid_dumpable=0`, `fs.protected_hardlinks=1`, `fs.protected_symlinks=1`, `fs.protected_fifos=2`, `fs.protected_regular=2`. Never `kptr_restrict=2`, never a higher `ptrace_scope`, never disabling user namespaces or BPF. |
+| `/etc/sysctl.d/99-raye-security.conf` | `sysctl.d/99-raye-security.conf` | `kernel.kptr_restrict=1`, `kernel.dmesg_restrict=1`, `kernel.perf_event_paranoid=3`, `fs.suid_dumpable=0`, `fs.protected_hardlinks=1`, `fs.protected_symlinks=1`, `fs.protected_fifos=2`, `fs.protected_regular=2`. Never `kptr_restrict=2`, never a higher `ptrace_scope`, never disabling user namespaces or BPF. Does not overlap Raye's `/usr/lib/sysctl.d/90-raye-network.conf`. |
 | `/etc/systemd/resolved.conf.d/99-raye-security.conf` | `resolved.conf.d/99-raye-security.conf` | `DNSOverTLS=opportunistic` and an empty `FallbackDNS=` (no hard-coded public resolvers, no strict mode, DHCP/local names/captive portals/VPN DNS stay in control). |
-| `/etc/audit/rules.d/raye-security.rules` | `audit/rules.d/raye-security.rules` | Local `-w ... -p wa -k raye-*` watches on account, sudo, PAM and login configuration that exists on the Raye/Ubuntu base. No syscall rules, no `-e 2`, no remote plugin. |
+| `/etc/audit/rules.d/raye-security.rules` | `audit/rules.d/raye-security.rules` | Local `-w ... -p wa -k raye-shade-*` watches on account, sudo, PAM and login configuration that exists on the Raye/Ubuntu 26.04 base. No syscall rules, no `-e 2`, no remote plugin. |
 
-The drop-ins are non-conffile symlinks to owned files so `apt remove` deletes
-them (and `apt purge` has nothing left behind). Users who want to customise
-behaviour can add their own higher-priority drop-in or replace a symlink;
-removing the package never touches such user files.
+The drop-ins are non-conffile symlinks to owned files, so `apt remove`
+deletes them (and `apt purge` has nothing left behind). Users who want to
+customise behaviour can add their own higher-priority drop-in or replace a
+symlink; removing the package never touches such user files.
 
 ### Automatic rkhunter, chkrootkit and AIDE schedules
 
-Ubuntu ships the cron jobs `/etc/cron.daily/rkhunter`,
+Ubuntu 26.04 ships the cron jobs `/etc/cron.daily/rkhunter`,
 `/etc/cron.weekly/rkhunter` and `/etc/cron.daily/chkrootkit`, and the
 systemd timers `chkrootkit.timer` and `dailyaidecheck.timer`. In `preinst`,
 `raye-security-defaults` registers owner-filtered `dpkg-divert` entries
@@ -66,6 +68,16 @@ when auditd is present, reloads systemd and re-enables the restored Ubuntu
 timers with `deb-systemd-helper enable` when systemd is running. Services
 that are stopped or absent never make installation or removal fail.
 
+## Updates and base compatibility
+
+`raye-security-defaults` has its own `debian/changelog`, is versioned
+independently from the other Raye Shade packages and depends only on an
+unversioned `raye-release`: official Raye Linux 3.0 stable updates (such as
+3.0.1, 3.0.2 and later) and Ubuntu security updates arrive normally through
+Raye Update without pinning a base package version. No ISO reinstall is
+needed for routine updates; when published in the official Raye archive,
+only the changed package is offered by Raye Update.
+
 ## Build and tests
 
 ```sh
@@ -73,6 +85,6 @@ dpkg-buildpackage -b -us -uc
 ```
 
 `tests/` checks the drop-in contents and policy limits, metadata, symlink
-layout, and the full diversion lifecycle (install, vendor upgrade, removal,
-purge, abort, foreign-owner guard, lost diversion database) on synthetic
-roots with real `dpkg-divert` and stubbed `chroot`/system tools.
+layout, and the full diversion/mask lifecycle (install, vendor upgrade,
+removal, purge, abort, foreign-owner guard, lost diversion database) on
+synthetic roots with real `dpkg-divert` and stubbed `chroot`/system tools.

@@ -2,7 +2,9 @@
 set -e
 # Apply the owned drop-ins and reload only the services they affect.
 # Every step tolerates a missing or stopped daemon, offline boot and
-# alternate roots; nothing here fails the package installation.
+# alternate roots; nothing here fails the package installation. This is
+# Raye Shade, the Cybersecurity Edition of Raye Linux, an add-on for the
+# official Raye Linux 3.0 base.
 root="${DPKG_ROOT:-}"
 
 root_path() {

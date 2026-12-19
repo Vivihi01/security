@@ -12,6 +12,10 @@ from conftest import (DEBIAN, FILES, LINKS, PKG, SUFFIX, TARGETS, TIMER_CONTENT,
                       make_root, read_log, remove_package_files, run_script,
                       unpack_package_files, write)
 
+OLD_BRAND = "Rif" + "tOS"
+OLD_SLUG = "rif" + "tos"
+OLD_OS_NAME = "Raye " + "Linux Security"
+
 SYSCTL = FILES / "sysctl" / "99-raye-security.conf"
 RESOLVED = FILES / "resolved" / "99-raye-security.conf"
 AUDIT = FILES / "audit" / "raye-security.rules"
@@ -45,7 +49,8 @@ def test_sysctl_profile_is_exact_and_low_impact():
                       "modules_disabled", "kexec_load_disabled"):
         assert forbidden not in active
     assert "kptr_restrict=2" in text  # documented as deliberately not set
-    assert text.startswith("# RiftOS / Raye Linux Security")
+    assert text.startswith("# Raye Shade -")
+    assert OLD_BRAND not in text and OLD_OS_NAME not in text
 
 
 def test_resolved_dropin_is_opportunistic_without_fallback_resolvers():
@@ -76,7 +81,7 @@ def test_audit_rules_are_conservative_watch_rules_only():
     }
     seen = set()
     for line in rules:
-        m = re.fullmatch(r"-w (\S+) -p wa -k (raye-[a-z-]+)", line)
+        m = re.fullmatch(r"-w (\S+) -p wa -k (raye-shade-[a-z-]+)", line)
         assert m, line
         path, key = m.groups()
         assert path in allowed_paths, path
@@ -88,6 +93,36 @@ def test_audit_rules_are_conservative_watch_rules_only():
         assert forbidden not in text, forbidden
     # only paths present on the Raye/Ubuntu base are watched
     assert "/etc/ssh" not in text and "/etc/systemd" not in text
+    assert OLD_BRAND not in AUDIT.read_text()
+
+
+def test_dropin_names_do_not_collide_with_actual_raye_base_and_keys_are_unique():
+    # Actual Raye 3.0 ships /usr/lib/sysctl.d/90-raye-network.conf; a
+    # /etc/sysctl.d/99-raye-security.conf is read after it and touches none
+    # of its network keys.
+    assert "99-raye-security.conf" > "90-raye-network.conf"
+    raye_network_keys = {
+        "net.ipv4.conf.all.accept_redirects", "net.ipv4.conf.default.accept_redirects",
+        "net.ipv4.conf.all.secure_redirects", "net.ipv4.conf.default.secure_redirects",
+        "net.ipv6.conf.all.accept_redirects", "net.ipv6.conf.default.accept_redirects",
+        "net.ipv4.conf.all.send_redirects", "net.ipv4.conf.default.send_redirects",
+        "net.ipv4.conf.all.accept_source_route", "net.ipv4.conf.default.accept_source_route",
+        "net.ipv6.conf.all.accept_source_route", "net.ipv6.conf.default.accept_source_route",
+        "net.ipv4.tcp_rfc1337",
+    }
+    our_keys = set()
+    for raw in SYSCTL.read_text().splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            our_keys.add(line.split("=", 1)[0].strip())
+    assert not (our_keys & raye_network_keys)
+    # Raye has no existing resolved drop-in with our name; ours sorts late.
+    assert "99-raye-security.conf" > "10-raye.conf"
+    # audit keys are in the add-on's own raye-shade-* namespace.
+    for raw in AUDIT.read_text().splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            assert " -k raye-shade-" in line
 
 
 def test_debian_links_ship_dropins_outside_etc_as_non_conffiles():
@@ -134,8 +169,13 @@ def test_metadata_and_policy():
     assert "Section: admin\n" in control
     assert "Rules-Requires-Root: no\n" in control
     assert "Standards-Version: 4.7.0\n" in control
-    depends = re.search(r"^Depends: (.*?)(?:\n\S|\Z)", control, re.M | re.S).group(1).strip()
-    assert depends == "${misc:Depends}"
+    depends = " ".join(re.search(r"^Depends: (.*?)(?:\n\S|\Z)", control, re.M | re.S).group(1).split())
+    assert depends == "raye-release, ${misc:Depends}"
+    assert not re.search(r"raye-release\s*[\(=<>]", control)
+    flat = " ".join(control.split())
+    assert "Raye Shade" in flat
+    assert "Cybersecurity Edition of Raye Linux" in flat
+    assert OLD_BRAND not in flat and OLD_OS_NAME not in flat
     assert not re.search(r"\bsnap(?:d)?\b", control, re.I)
     changelog = (DEBIAN / "changelog").read_text()
     assert changelog.startswith("raye-security-defaults (1.0) resolute; urgency=medium\n")
@@ -151,8 +191,10 @@ def test_metadata_and_policy():
 
 
 def test_readme_documents_each_change_removal_and_preseed():
-    text = (PKG / "README.md").read_text()
+    text = " ".join((PKG / "README.md").read_text().split())
     for phrase in (
+        "Raye Shade", "Cybersecurity Edition of Raye Linux",
+        "Raye Linux 3.0", "official Raye Linux 3.0 base",
         "/etc/sysctl.d/99-raye-security.conf",
         "/etc/systemd/resolved.conf.d/99-raye-security.conf",
         "/etc/audit/rules.d/raye-security.rules",
@@ -168,8 +210,10 @@ def test_readme_documents_each_change_removal_and_preseed():
         "/etc/systemd/system/dailyaidecheck.timer -> /dev/null",
         "sudo apt remove raye-security-defaults",
         "never edits a Raye base file",
+        "Raye Update", "No ISO reinstall is needed",
     ):
-        assert phrase in " ".join(text.split()), phrase
+        assert phrase in text, phrase
+    assert OLD_BRAND not in text and OLD_OS_NAME not in text
 
 
 def test_no_firewall_boot_or_snap_commands_in_package():
@@ -225,7 +269,8 @@ def test_scripts_are_well_formed_and_owner_filtered():
         result = subprocess.run(["sh", "-n", str(path)], capture_output=True, text=True)
         assert result.returncode == 0, f"{name}: {result.stderr}"
     postrm = (DEBIAN / "raye-security-defaults.postrm").read_text()
-    assert "riftos-release.py" not in postrm and "python3" not in postrm
+    assert "python3" not in postrm
+    assert OLD_SLUG not in postrm.lower() and OLD_OS_NAME not in postrm
     assert '[ "$kind" = diversion ] && [ "$owner" = "$OWNER" ] || continue' in postrm
     assert "--package \"$OWNER\" --remove" in postrm
     preinst = (DEBIAN / "raye-security-defaults.preinst").read_text()
