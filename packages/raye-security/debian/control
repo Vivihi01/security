@@ -60,10 +60,11 @@ Depends: nmap,
          clamav,
          clamav-freshclam,
          raye-security-audit,
+         raye-release,
          ${misc:Depends}
-Description: RiftOS / Raye Linux Security default tool set
- The default security tool set of RiftOS (Raye Linux Security), the
- cybersecurity edition of Raye Linux.
+Description: Raye Shade default security tool set
+ The default security tool set of Raye Shade, the Cybersecurity Edition
+ of Raye Linux, as an add-on set for the official Raye Linux 3.0 base.
  .
  This metapackage depends on the curated, Debian-packaged default tools
  for network discovery and traffic analysis, VPN clients, web assessment,
@@ -73,4 +74,6 @@ Description: RiftOS / Raye Linux Security default tool set
  .
  It only pulls in the tools. It does not change system settings, does not
  depend on raye-security-defaults, installs no Snap or third-party
- repository, and leaves every optional tool out of the default set.
+ repository, leaves every optional tool out of the default set and uses an
+ unversioned raye-release dependency so official Raye stable updates
+ continue normally through Raye Update.

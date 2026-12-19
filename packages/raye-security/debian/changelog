@@ -1,7 +1,8 @@
 raye-security (1.0) resolute; urgency=medium
 
-  * Initial RiftOS / Raye Linux Security metapackage depending on the exact
-    default security tool set and raye-security-audit, without changing
-    system settings and without depending on raye-security-defaults.
+  * Initial Raye Shade metapackage (Cybersecurity Edition of Raye Linux)
+    depending on the exact default security tool set, raye-security-audit
+    and an unversioned raye-release, without changing system settings and
+    without depending on raye-security-defaults.
 
  -- Vivihi01 <285834645+Vivihi01@users.noreply.github.com>  Sat, 19 Dec 2026 14:00:00 +0000
